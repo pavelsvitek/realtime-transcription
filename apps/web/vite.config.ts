@@ -13,7 +13,9 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       // The site is static: prerender every page at build time.
-      prerender: { enabled: true, crawlLinks: false },
+      // Emit /support.html rather than /support/index.html so canonical
+      // no-trailing-slash URLs are served directly without a trailing-slash redirect.
+      prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false },
       pages: [...PAGES.map(({ path }) => ({ path })), { path: "/sitemap.xml" }],
     }),
     viteReact(),
