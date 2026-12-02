@@ -1,0 +1,27 @@
+# Amie
+
+> Amie is a free macOS app that transcribes meetings live on your Mac, without a bot in the call.
+
+## What it does
+
+- Transcribes your microphone and your Mac's audio in real time, in 25 European languages.
+- Runs speech recognition on-device by default. Audio recordings are not saved.
+- Stores meetings in a local database on your Mac.
+- Labels speakers in Zoom, Microsoft Teams, Slack and Google Meet (Meet needs the browser extension).
+- Includes a local MCP server for Claude, Cursor, Codex and other MCP tools.
+- Claude can also write summaries through the local MCP server, with no API key in Amie. What Claude reads is sent to Anthropic.
+- Optional AI summaries and cloud transcription use your own provider API key. These send data to that provider.
+- The app sends usage analytics by default. You can turn this off in Settings.
+
+## Requirements
+
+- macOS 15 or later on Apple Silicon.
+- Free. No account needed.
+
+## Pages
+
+- [Home](https://getamie.app/): overview, download and FAQ
+- [Support](https://getamie.app/support): help and troubleshooting
+- [Privacy Policy](https://getamie.app/privacy): what stays on your Mac and what is sent
+- [Terms](https://getamie.app/terms): terms of use
+- [Source code](https://github.com/pavelsvitek/realtime-transcription): GitHub repository
