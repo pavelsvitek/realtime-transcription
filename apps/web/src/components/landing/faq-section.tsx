@@ -65,7 +65,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   {
     question: "Do I need an account or an API key?",
     answer:
-      "No account is needed, and live transcription runs right on your Mac with no API key. For automatic AI summaries, add your own OpenAI, Google Gemini, or xAI key in Settings.",
+      "No account is needed, and live transcription runs right on your Mac with no API key. For automatic AI summaries, add your own OpenAI, Google Gemini, or xAI key in Settings. Or ask Claude to write them through Amie’s local MCP server, with no key in Amie. Claude then sends what it reads to Anthropic.",
     icon: (
       <>
         <circle cx="7.5" cy="15.5" r="5.5" />
@@ -77,7 +77,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   {
     question: "Where are my meetings and audio stored?",
     answer:
-      "Everything stays in a local database on your Mac — we never upload or keep a copy. Amie transcribes audio in real time and doesn’t save recordings, so only text is kept.",
+      "Meetings are stored in a local database on your Mac, and we never get a copy. Amie doesn’t save audio recordings. If you turn on cloud transcription or AI summaries, audio or transcripts go to the provider you choose.",
     icon: (
       <>
         <rect x="3" y="11" width="18" height="11" rx="2" />
@@ -113,6 +113,32 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     ),
   },
 ];
+
+const FREE_QUESTION = "Is it really free?";
+const FREE_ANSWER =
+  "Yes, the app works offline with an AI model from NVIDIA. You don’t have to pay anything and there is no subscription.";
+const LANGUAGES_QUESTION = "Which languages are supported?";
+const LANGUAGES_ANSWER = `Amie automatically detects and transcribes ${SUPPORTED_LANGUAGES.length} European languages right on your Mac — no manual switching required:`;
+const MAC_QUESTION = "What Mac do I need?";
+const MAC_ANSWER = `Amie requires macOS ${MIN_MACOS_MAJOR} (Sequoia) or later on an Apple Silicon Mac (M1 or newer). The transcription model downloads automatically the first time you open the app.`;
+
+/** FAQPage markup for every question shown below, built from the same text. */
+export const FAQ_JSON_LD = {
+  "@type": "FAQPage",
+  mainEntity: [
+    { question: FREE_QUESTION, answer: FREE_ANSWER },
+    ...FAQ_ITEMS,
+    {
+      question: LANGUAGES_QUESTION,
+      answer: `${LANGUAGES_ANSWER} ${SUPPORTED_LANGUAGES.join(", ")}.`,
+    },
+    { question: MAC_QUESTION, answer: MAC_ANSWER },
+  ].map(({ question, answer }) => ({
+    "@type": "Question",
+    name: question,
+    acceptedAnswer: { "@type": "Answer", text: answer },
+  })),
+};
 
 function FaqIcon({ children }: { children: ReactNode }) {
   return (
@@ -189,12 +215,11 @@ export function FaqSection() {
                 <path d="M20 6 9 17l-5-5" />
               </FaqIcon>
               <h3 className="text-[17px] leading-6 font-semibold text-raycast-ink sm:text-lg">
-                Is it really free?
+                {FREE_QUESTION}
               </h3>
             </div>
             <p className="text-md leading-6 text-[#C4C7CE]">
-              Yes, the app works offline with an AI model from NVIDIA. You don’t
-              have to pay anything and there is no subscription.
+              {FREE_ANSWER}
             </p>
           </div>
           <DownloadButton
@@ -236,7 +261,7 @@ export function FaqSection() {
                 <path d="M2 12h20" />
               </FaqIcon>
               <h3 className="text-[16px] leading-6 font-semibold text-raycast-ink sm:text-[17px]">
-                Which languages are supported?
+                {LANGUAGES_QUESTION}
               </h3>
             </div>
             <span className="inline-flex h-[30px] shrink-0 items-center rounded-md border border-[#6FB0DE]/25 bg-[#6FB0DE]/10 px-3 text-xs font-medium text-[#BFE0F5]">
@@ -244,9 +269,7 @@ export function FaqSection() {
             </span>
           </div>
           <p className="text-md leading-6 text-[#B4B4B8]">
-            Amie automatically detects and transcribes{" "}
-            {SUPPORTED_LANGUAGES.length} European languages right on your Mac —
-            no manual switching required:
+            {LANGUAGES_ANSWER}
           </p>
           <ul
             aria-label="Supported languages"
@@ -267,12 +290,10 @@ export function FaqSection() {
         <article className="flex flex-col items-start justify-between gap-4 rounded-xl border border-raycast-hairline-soft bg-raycast-surface p-5 sm:p-7 md:flex-row md:items-center md:gap-8 md:px-8">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <h3 className="text-[16px] leading-6 font-semibold text-raycast-ink sm:text-[17px]">
-              What Mac do I need?
+              {MAC_QUESTION}
             </h3>
             <p className="text-md leading-6 text-[#B4B4B8]">
-              Amie requires macOS {MIN_MACOS_MAJOR} (Sequoia) or later on an
-              Apple Silicon Mac (M1 or newer). The transcription model downloads
-              automatically the first time you open the app.
+              {MAC_ANSWER}
             </p>
           </div>
           <span className="inline-flex h-9 shrink-0 items-center rounded-md border border-white/12 bg-white/5 px-3.5 text-sm font-medium text-raycast-body">

@@ -71,7 +71,7 @@ export function Footer() {
             </span>
           </div>
           <p className="text-md text-dark-text-secondary">
-            Meetings, transcribed on your Mac. Nothing leaves it.
+            Meetings, transcribed on your Mac. Audio is never saved.
           </p>
           <div className="flex items-center gap-2 self-start rounded-full bg-brand-accent-soft px-3 py-1.5">
             <span className="size-1.5 rounded-full bg-brand-accent" />

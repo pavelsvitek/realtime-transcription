@@ -7,6 +7,7 @@ import {
   SupportEmail,
   type LegalSection,
 } from "@/components/legal/legal-page";
+import { resetConsent } from "@/lib/consent";
 import { seo } from "@/lib/seo";
 
 const sections: LegalSection[] = [
@@ -24,8 +25,8 @@ const sections: LegalSection[] = [
         </p>
         <p>
           Where data protection law uses the term, we are the controller only
-          for the small amount of data that actually reaches us, which is
-          described below. Meeting audio and transcripts stay on your Mac, so
+          for the limited data that reaches us, such as
+          usage analytics and emails, which is described below. Meeting audio and transcripts stay on your Mac, so
           they are under your control, not ours.
         </p>
       </>
@@ -200,10 +201,64 @@ const sections: LegalSection[] = [
             through the App Store instead, and Apple’s privacy policy covers
             that.
           </li>
+          <li>
+            <strong>Usage analytics.</strong> Unless you turn it off, the app
+            sends us the data described in{" "}
+            <a href="#app-analytics">App usage analytics</a>.
+          </li>
         </ul>
         <p>
-          The app has no analytics, no tracking and no crash reporting service
-          built in. We do not run accounts, so there is no Amie login.
+          The app has no crash reporting service built in. We do not run
+          accounts, so there is no Amie login.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "app-analytics",
+    title: "App usage analytics",
+    body: (
+      <>
+        <p>
+          The app sends usage analytics to our server so we can see which
+          features are used and what to improve.{" "}
+          <strong>It is on by default, and you can turn it off</strong> at any
+          time in Settings → Privacy → Disable anonymous analytics.
+        </p>
+        <p>It sends:</p>
+        <ul>
+          <li>
+            A random ID for your installation and one for each session. They are
+            not tied to your name or email.
+          </li>
+          <li>
+            App version, macOS version, processor architecture, amount of memory
+            and your country, which is derived from your IP address when the
+            data arrives. We do not store the IP address with it.
+          </li>
+          <li>
+            Events such as opening the app or a page in it, finishing setup, and
+            starting, ending, exporting, summarizing or deleting a meeting. They
+            can include the meeting’s duration and word count, the audio source,
+            the transcription engine, the summary provider and whether you added
+            context.
+          </li>
+          <li>
+            When an AI tool uses the MCP server: the tool’s name and version,
+            which Amie tool it called, how long it took and whether it failed.
+          </li>
+          <li>
+            Feedback that a connected AI tool files when Amie’s MCP server cannot
+            do what you asked. It is a short free‑text description written by
+            the AI tool, which is instructed to leave out meeting content,
+            titles, names and personal data. We cannot guarantee it always does.
+          </li>
+        </ul>
+        <p>
+          The app’s analytics events do not include your audio, transcripts,
+          summaries or meeting titles. If you turn analytics off, quit and
+          reopen any AI tool connected to Amie so its MCP server picks up the
+          change.
         </p>
       </>
     ),
@@ -214,10 +269,32 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          This website does not use analytics, advertising or tracking cookies.
-          It is hosted by <Placeholder>WEBSITE HOSTING PROVIDER</Placeholder>,
-          which, like any web host, processes your IP address and standard
-          request details to serve the pages and keep the service secure.
+          This website measures general actions, such as page views and clicks
+          on the download button. If you accept analytics cookies, or make no
+          choice within 15 seconds while the cookie banner is on screen, we load
+          Google Analytics 4 and Google Tag Manager through our own domain.
+          Google Analytics then sets cookies
+          and receives your IP address, browser and device details, the pages you
+          view and the page that referred you. We also use download clicks to
+          measure how well our Google ads work. See{" "}
+          <a href="https://policies.google.com/privacy" rel="noreferrer">
+            Google’s privacy policy
+          </a>
+          . If you decline in time, neither is loaded.{" "}
+          <button type="button" className="cursor-pointer underline" onClick={resetConsent}>
+            Change your cookie choice
+          </button>
+          .
+        </p>
+        <p>
+          Whatever you choose, we also log download clicks ourselves without
+          cookies, with the button used, your
+          operating system, country and referring page.
+        </p>
+        <p>
+          The website is hosted by Cloudflare, which, like any web host,
+          processes your IP address and standard request details to serve the
+          pages and keep the service secure.
         </p>
         <p>
           If you email us, we receive your email address and whatever you
@@ -232,10 +309,11 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          For the little data we do handle (website requests and emails you
-          send us), we rely on our legitimate interest in running the website
-          securely and answering you. We do not sell personal information, and
-          we do not share it for cross‑context behavioral advertising.
+          For website requests, website analytics, download-click logs, app
+          usage analytics and the emails you send us,
+          we rely on our legitimate interest in running the website securely,
+          improving Amie and answering you. We do not sell personal
+          information.
         </p>
       </>
     ),
@@ -254,6 +332,11 @@ const sections: LegalSection[] = [
           <li>
             <strong>With AI providers.</strong> If you use the optional cloud
             features, the provider’s own retention policy applies.
+          </li>
+          <li>
+            <strong>Analytics.</strong> App usage analytics are currently kept
+            without a fixed deletion date. Website analytics are kept for the
+            retention period set in Google Analytics.
           </li>
           <li>
             <strong>With us.</strong> Emails are kept as long as needed to deal
@@ -296,8 +379,9 @@ const sections: LegalSection[] = [
           these rights come from the GDPR. If you are a California resident,
           the CCPA gives you the right to know, delete and correct personal
           information, and the right not to be discriminated against for using
-          these rights. We do not sell or share personal information, so there
-          is nothing to opt out of.
+          these rights. We do not sell personal information. To opt out of
+          analytics, use the setting in the app or change your cookie choice on
+          this website.
         </p>
         <p>
           To make a request, email <SupportEmail />. We
@@ -362,7 +446,7 @@ function PrivacyPage() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy Policy"
-      lastUpdated="November 12, 2026"
+      lastUpdated="December 2, 2026"
       intro={
         <p>
           Amie transcribes your meetings on your Mac. Your audio and
