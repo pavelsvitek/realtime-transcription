@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { PAGES } from "./src/lib/site";
+import { MARKDOWN_ROUTES, PAGES } from "./src/lib/site";
 
 export default defineConfig({
   server: { port: 3001 },
@@ -16,7 +16,9 @@ export default defineConfig({
       // Emit /support.html rather than /support/index.html so canonical
       // no-trailing-slash URLs are served directly without a trailing-slash redirect.
       prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false },
-      pages: [...PAGES.map(({ path }) => ({ path })), { path: "/sitemap.xml" }],
+      pages: [...PAGES.map(({ path }) => path), "/sitemap.xml", ...MARKDOWN_ROUTES].map(
+        (path) => ({ path }),
+      ),
     }),
     viteReact(),
   ],

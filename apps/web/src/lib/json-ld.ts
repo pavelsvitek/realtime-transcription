@@ -1,5 +1,8 @@
-import { FAQ_JSON_LD } from "@/components/landing/faq-section";
-import { OG_IMAGE, SITE_NAME, SITE_URL } from "./site";
+import { FAQ_JSON_LD } from "@/content/faq";
+import { GITHUB_URL, OG_IMAGE, SITE_NAME, SITE_URL } from "./site";
+
+/** Main product terms. Each one also appears in the home page text. */
+export const PRODUCT_TERMS = ["meeting transcripts", "local MCP server"];
 
 /** schema.org description of the product, for the home page head. */
 export const HOME_JSON_LD = {
@@ -11,7 +14,8 @@ export const HOME_JSON_LD = {
       name: SITE_NAME,
       url: SITE_URL,
       logo: `${SITE_URL}/amie-app-icon.png`,
-      sameAs: ["https://github.com/pavelsvitek/realtime-transcription"],
+      sameAs: [GITHUB_URL],
+      knowsAbout: PRODUCT_TERMS,
     },
     {
       "@type": "SoftwareApplication",
@@ -20,6 +24,7 @@ export const HOME_JSON_LD = {
       description:
         "A free macOS app that transcribes meetings live on your Mac, without a bot in the call.",
       applicationCategory: "BusinessApplication",
+      keywords: PRODUCT_TERMS.join(", "),
       operatingSystem: "macOS 15 or later (Apple Silicon)",
       image: OG_IMAGE.url,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },

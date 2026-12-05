@@ -1,6 +1,16 @@
 import type { ReactNode } from "react";
 import { DownloadButton } from "@/components/site/download-button";
 import { SiteLink as Link } from "@/components/site/site-link";
+import {
+  FAQ,
+  FREE_ANSWER,
+  FREE_QUESTION,
+  LANGUAGES_ANSWER,
+  LANGUAGES_QUESTION,
+  MAC_ANSWER,
+  MAC_QUESTION,
+  SUPPORTED_LANGUAGES,
+} from "@/content/faq";
 import { MIN_MACOS_MAJOR } from "@/lib/platform";
 
 type FaqItem = {
@@ -10,39 +20,9 @@ type FaqItem = {
   icon: ReactNode;
 };
 
-const SUPPORTED_LANGUAGES = [
-  "Bulgarian",
-  "Croatian",
-  "Czech",
-  "Danish",
-  "Dutch",
-  "English",
-  "Estonian",
-  "Finnish",
-  "French",
-  "German",
-  "Greek",
-  "Hungarian",
-  "Italian",
-  "Latvian",
-  "Lithuanian",
-  "Maltese",
-  "Polish",
-  "Portuguese",
-  "Romanian",
-  "Russian",
-  "Slovak",
-  "Slovenian",
-  "Spanish",
-  "Swedish",
-  "Ukrainian",
-] as const;
-
 const FAQ_ITEMS: readonly FaqItem[] = [
   {
-    question: "Does a bot join my call?",
-    answer:
-      "No. Amie listens directly on your Mac — your microphone and the audio your Mac plays. Nobody else on the call sees an extra participant or bot.",
+    ...FAQ.bot,
     icon: (
       <>
         <rect x="4" y="8" width="16" height="12" rx="3" />
@@ -52,9 +32,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     ),
   },
   {
-    question: "Which meeting apps does Amie work with?",
-    answer:
-      "Any app that plays audio on your Mac — Zoom, Google Meet, Microsoft Teams, Slack, FaceTime, Discord, or browser calls. Zoom, Teams, Meet, and Slack also get automatic speaker labels.",
+    ...FAQ.apps,
     icon: (
       <>
         <rect x="2" y="5" width="14" height="14" rx="2" />
@@ -63,9 +41,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     ),
   },
   {
-    question: "Do I need an account or an API key?",
-    answer:
-      "No account is needed, and live transcription runs right on your Mac with no API key. For automatic AI summaries, add your own OpenAI, Google Gemini, or xAI key in Settings. Or ask Claude to write them through Amie’s local MCP server, with no key in Amie. Claude then sends what it reads to Anthropic.",
+    ...FAQ.account,
     icon: (
       <>
         <circle cx="7.5" cy="15.5" r="5.5" />
@@ -75,9 +51,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     ),
   },
   {
-    question: "Where are my meetings and audio stored?",
-    answer:
-      "Meetings are stored in a local database on your Mac, and we never get a copy. Amie doesn’t save audio recordings. If you turn on cloud transcription or AI summaries, audio or transcripts go to the provider you choose.",
+    ...FAQ.storage,
     icon: (
       <>
         <rect x="3" y="11" width="18" height="11" rx="2" />
@@ -86,9 +60,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     ),
   },
   {
-    question: "How does speaker detection work without a bot?",
-    answer:
-      "For Zoom, Teams, and Slack, Amie reads who is speaking from the meeting window via macOS Accessibility. For Google Meet, our Chrome/Brave extension sends names directly to Amie on your Mac.",
+    ...FAQ.speakers,
     icon: (
       <>
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -99,46 +71,18 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     ),
   },
   {
-    question: "How can I use my meetings in Claude?",
+    ...FAQ.claude,
     heading: (
       <>
         How can I use my meetings in{" "}
         <span className="text-[#D97757]">Claude</span>?
       </>
     ),
-    answer:
-      "Amie includes a built-in local MCP server for Claude (and other MCP tools like Cursor or Codex). Search past meetings and pull out decisions while your archive stays on your Mac.",
     icon: (
       <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z" />
     ),
   },
 ];
-
-const FREE_QUESTION = "Is it really free?";
-const FREE_ANSWER =
-  "Yes, the app works offline with an AI model from NVIDIA. You don’t have to pay anything and there is no subscription.";
-const LANGUAGES_QUESTION = "Which languages are supported?";
-const LANGUAGES_ANSWER = `Amie automatically detects and transcribes ${SUPPORTED_LANGUAGES.length} European languages right on your Mac — no manual switching required:`;
-const MAC_QUESTION = "What Mac do I need?";
-const MAC_ANSWER = `Amie requires macOS ${MIN_MACOS_MAJOR} (Sequoia) or later on an Apple Silicon Mac (M1 or newer). The transcription model downloads automatically the first time you open the app.`;
-
-/** FAQPage markup for every question shown below, built from the same text. */
-export const FAQ_JSON_LD = {
-  "@type": "FAQPage",
-  mainEntity: [
-    { question: FREE_QUESTION, answer: FREE_ANSWER },
-    ...FAQ_ITEMS,
-    {
-      question: LANGUAGES_QUESTION,
-      answer: `${LANGUAGES_ANSWER} ${SUPPORTED_LANGUAGES.join(", ")}.`,
-    },
-    { question: MAC_QUESTION, answer: MAC_ANSWER },
-  ].map(({ question, answer }) => ({
-    "@type": "Question",
-    name: question,
-    acceptedAnswer: { "@type": "Answer", text: answer },
-  })),
-};
 
 function FaqIcon({ children }: { children: ReactNode }) {
   return (
