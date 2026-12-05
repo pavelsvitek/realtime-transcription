@@ -1,4 +1,4 @@
-import { OG_IMAGE, SITE_NAME, SITE_URL } from "./site";
+import { OG_IMAGE, SITE_NAME, SITE_URL, markdownPath } from "./site";
 
 /**
  * Title, description, canonical URL and Open Graph / Twitter card tags.
@@ -29,6 +29,9 @@ export function seo({ title, description, path }: { title: string; description: 
       { name: "twitter:image", content: OG_IMAGE.url },
       { name: "twitter:image:alt", content: OG_IMAGE.alt },
     ],
-    links: [{ rel: "canonical", href: url }],
+    links: [
+      { rel: "canonical", href: url },
+      { rel: "alternate", type: "text/markdown", href: `${SITE_URL}${markdownPath(path)}` },
+    ],
   };
 }

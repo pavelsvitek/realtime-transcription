@@ -40,7 +40,7 @@ export function LegalPage({
         <PrimaryNav className="md:sticky md:top-0 md:bg-raycast-canvas/80 md:backdrop-blur-md" />
 
         <div className="mx-auto w-full max-w-[1120px] px-4 pt-16 sm:px-8 md:pt-24">
-          <header className="max-w-[720px]">
+          <header data-markdown className="max-w-[720px]">
             <p className="text-xs font-medium tracking-[0.08em] text-brand-accent uppercase">
               {eyebrow}
             </p>
@@ -75,7 +75,7 @@ export function LegalPage({
               </ol>
             </nav>
 
-            <article className="legal-prose">
+            <article data-markdown className="legal-prose min-w-0">
               {sections.map((section, index) => (
                 <section
                   key={section.id}

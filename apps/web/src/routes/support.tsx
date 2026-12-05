@@ -41,7 +41,7 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>macOS 15 or later.</li>
-        <li>A Mac with Apple silicon is recommended.</li>
+        <li>A Mac with Apple silicon (M1 or newer). Intel Macs are not supported.</li>
         <li>
           Enough free disk space for the speech model, which Amie downloads
           the first time it starts.
@@ -172,7 +172,7 @@ function SupportPage() {
     <LegalPage
       eyebrow="Help"
       title="Support"
-      lastUpdated="November 12, 2026"
+      lastUpdated="December 5, 2026"
       intro={
         <p>
           Stuck, or something not working? Start with the answers below, or

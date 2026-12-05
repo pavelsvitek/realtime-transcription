@@ -1,4 +1,5 @@
 import { SiteLink as Link } from "@/components/site/site-link";
+import { GITHUB_URL } from "@/lib/site";
 
 type FooterLink = { label: string; href: string };
 
@@ -19,7 +20,8 @@ const columns: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Download for Mac", href: "/#download" },
       { label: "Release notes", href: "#" },
-      { label: "Docs", href: "#" },
+      { label: "Docs", href: "/mcp" },
+      { label: "GitHub", href: GITHUB_URL },
     ],
   },
   {

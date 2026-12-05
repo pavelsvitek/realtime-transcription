@@ -6,7 +6,7 @@ import { seo } from "@/lib/seo";
 export const Route = createFileRoute("/")({
   head: () => ({
     ...seo({
-      title: "Amie — your meetings, transcribed on your Mac",
+      title: "Amie — live meeting transcripts for Mac, without a bot",
       description:
         "Amie writes every word as it’s said, from your mic and your calls. Local by default.",
       path: "/",

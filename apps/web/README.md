@@ -17,19 +17,27 @@ Open [http://localhost:3001](http://localhost:3001).
 | Script           | What it does                                              |
 | ---------------- | --------------------------------------------------------- |
 | `pnpm dev`       | Vite dev server (runs in the Workers runtime)             |
-| `pnpm build`     | Production build + prerender of static pages to `dist/`   |
+| `pnpm build`     | Production build, prerender to `dist/`, Markdown pages    |
 | `pnpm preview`   | Serve the built Worker locally                            |
 | `pnpm deploy`    | Build, then `wrangler deploy`                             |
 | `pnpm typecheck` | `tsc --noEmit`                                            |
 | `pnpm lint`      | ESLint                                                    |
+| `pnpm test`      | Vitest                                                    |
+| `pnpm run verify:agents <url>` | Check agent-facing responses of a running site |
 
 ## Deploy to Cloudflare
 
 1. `pnpm --filter web exec wrangler login` (once).
-2. `pnpm --filter web deploy`. The Worker is named `amie-web` (see `wrangler.jsonc`).
+2. `pnpm --filter web run deploy` (`run` matters: `pnpm deploy` is a different, built-in command). The Worker is named `amie-web` (see `wrangler.jsonc`).
 3. Attach a custom domain in the Cloudflare dashboard (Workers & Pages → amie-web → Settings → Domains) or add a `routes` entry to `wrangler.jsonc`.
 
 The home page is prerendered at build time and served as a static asset; the Worker handles anything else.
+
+## Agent-facing content
+
+- Every page in `PAGES` (`src/lib/site.ts`) also has a Markdown version, served at the same URL for `Accept: text/markdown` and at `<path>.md`. See `src/lib/handle-request.ts`.
+- `/index.md` comes from `src/content/home-markdown.ts`; update it when landing page copy changes. The other `.md` files are generated from the pages' `data-markdown` elements during `pnpm build`, so they exist in build and preview, not in `pnpm dev`.
+- `public/llms.txt` follows [llmstxt.org](https://llmstxt.org): `##` sections hold link lists only.
 
 ## Environment and secrets
 
