@@ -33,10 +33,19 @@ Open [http://localhost:3001](http://localhost:3001).
 
 The home page is prerendered at build time and served as a static asset; the Worker handles anything else.
 
+## Articles
+
+`/articles` and `/articles/<slug>` are built from Markdown files. To add one:
+
+1. Write `src/content/articles/<slug>.md`, starting with `# <title>`. GitHub-style tables work. Put images in `public/images/articles/` and link them as `/images/articles/<file>`.
+2. Add its slug, title, description, date, author and tags to `src/content/articles.ts`.
+
+The sitemap, prerendering and Markdown version follow from that list.
+
 ## Agent-facing content
 
 - Every page in `PAGES` (`src/lib/site.ts`) also has a Markdown version, served at the same URL for `Accept: text/markdown` and at `<path>.md`. See `src/lib/handle-request.ts`.
-- `/index.md` comes from `src/content/home-markdown.ts`; update it when landing page copy changes. The other `.md` files are generated from the pages' `data-markdown` elements during `pnpm build`, so they exist in build and preview, not in `pnpm dev`.
+- `/index.md` comes from `src/content/home-markdown.ts`; update it when landing page copy changes. The other `.md` files are generated during `pnpm build` (articles from their source files, the rest from the pages' `data-markdown` elements), so they exist in build and preview, not in `pnpm dev`.
 - `public/llms.txt` follows [llmstxt.org](https://llmstxt.org): `##` sections hold link lists only.
 
 ## Environment and secrets

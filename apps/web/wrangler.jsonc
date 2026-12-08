@@ -12,6 +12,7 @@
       "/*",
       "!/assets/*",
       "!/landing/*",
+      "!/images/*",
       "!/amie-app-icon.png",
       "!/amie-logo.svg",
       "!/apple-touch-icon.png",

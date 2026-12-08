@@ -53,6 +53,7 @@ To find something said in a past meeting, call `search_meetings`, then `get_meet
 - [Amie MCP server and API reference](mcp.md): setup for Claude Code, Cursor and Codex, all tools and limits
 - [Overview](index.md): what Amie does, download and FAQ
 - [Support](support.md): permissions, Google Meet setup and troubleshooting
+- [Articles](articles.md): comparisons and guides, with a link to each article
 
 ## Policies
 

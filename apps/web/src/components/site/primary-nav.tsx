@@ -6,6 +6,7 @@ import { SiteLink as Link } from "@/components/site/site-link";
 const links = [
   { label: "How it works", href: "/#word-by-word" },
   { label: "Privacy", href: "/#local-mcp" },
+  { label: "Articles", href: "/articles" },
 ];
 
 export function PrimaryNav({ className = "" }: { className?: string }) {
