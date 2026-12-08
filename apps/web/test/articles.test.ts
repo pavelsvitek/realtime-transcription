@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { articleMarkdown, articlesIndexMarkdown } from "../scripts/markdown.ts";
+import { readingMinutes } from "../scripts/reading-time.ts";
 import { ARTICLES, articlePath } from "@/content/articles";
 import { PAGES, SITE_URL } from "@/lib/site";
 
@@ -47,5 +48,12 @@ describe("article Markdown", () => {
     expect(articleMarkdown("![a](/images/a.svg) [b](https://x.test) [c](#d)")).toBe(
       `![a](${SITE_URL}/images/a.svg) [b](https://x.test) [c](#d)`,
     );
+  });
+});
+
+describe("reading time", () => {
+  it("counts words at 230 a minute, skipping Markdown symbols", () => {
+    expect(readingMinutes(`# Title\n\n${"word ".repeat(690)}\n\n| --- | --- |\n- *`)).toBe(3);
+    expect(readingMinutes("")).toBe(1);
   });
 });

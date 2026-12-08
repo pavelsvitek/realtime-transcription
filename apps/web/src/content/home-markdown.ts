@@ -1,10 +1,14 @@
+import { ARTICLES, articlePath } from "@/content/articles";
 import { FAQ_ALL } from "@/content/faq";
 import { MCP_CLAUDE_CODE } from "@/content/mcp";
 import { MIN_MACOS_MAJOR, RELEASES_PAGE } from "@/lib/platform";
-import { GITHUB_URL, SITE_URL } from "@/lib/site";
+import { GITHUB_URL, SITE_URL, markdownPath } from "@/lib/site";
 
 /** Markdown version of the home page. Section copy follows the landing components. */
 export function homeMarkdown(): string {
+  const articles = ARTICLES.slice(0, 3)
+    .map((a) => `- [${a.title}](${SITE_URL}${markdownPath(articlePath(a.slug))}) (${a.date}): ${a.description}`)
+    .join("\n");
   const faq = FAQ_ALL.map(({ question, answer }) => `### ${question}\n\n${answer}`).join("\n\n");
 
   return `# Amie: live meeting transcripts without a bot in the call
@@ -36,6 +40,10 @@ ${MCP_CLAUDE_CODE}
 ## Frequently asked questions
 
 ${faq}
+
+## Latest articles
+
+${articles}
 
 ## More
 

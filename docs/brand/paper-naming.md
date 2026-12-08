@@ -7,7 +7,7 @@ File: **Amie Website** (Paper). Every design is addressable by a short code.
 - Page names read `P<n> <Area> - <label>`. Areas: `App` (screens of the Amie desktop app), `Web` (website), `Brand`, `Ads`.
 - Artboard names read `P<n>C<m> <label>`. Section headers and "Label ·" banners carry no code.
 - On `P3` a status marker follows the code: ✅ = implemented in the app, 🧪 = exploration (not built). The label banners above each row repeat the status.
-- Only the `App` pages (P1–P3, P12, P13) have artboard codes so far. Add codes to the other pages when you first need to reference them.
+- Only the `App` pages (P1–P3, P12, P13) and the new artboards on P5 have artboard codes so far. Add codes to the other pages when you first need to reference them.
 
 ## Pages
 
@@ -36,6 +36,16 @@ File: **Amie Website** (Paper). Every design is addressable by a short code.
 | P3C4 | B · Calm hero, Stage 1 | ✅ implemented (#65) |
 | P3C5–C6 | C · First-meeting walkthrough, Stage 0 / 1 | 🧪 exploration |
 | P3C7–C13 | B · Setup wizard, steps 0–6 | ✅ implemented (#67) |
+
+## P5 status
+
+Latest-articles section for the landing page, placed between the FAQ and the footer. On the canvas the artboards sit in a row under the FAQ artboard. Only the first article is real; the other two titles are placeholders.
+
+| Code | Design | Status |
+|---|---|---|
+| P5C1 | Articles · A · Editorial list (hairline rows: date, title, reading time) | 🧪 exploration |
+| P5C2 | Articles · B · Feature + two (large card with Amie vs. Jamie cover, two compact cards) | 🧪 exploration |
+| P5C3 | Articles · C · Cover cards (three equal cards with typographic covers) | 🧪 exploration |
 
 ## P12 status
 

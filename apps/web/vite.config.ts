@@ -6,6 +6,7 @@ import viteReact from "@vitejs/plugin-react";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { defineConfig } from "vite";
+import { articleReadingTimes } from "./scripts/reading-time";
 import { MARKDOWN_ROUTES, PAGES } from "./src/lib/site";
 
 export default defineConfig({
@@ -21,6 +22,7 @@ export default defineConfig({
         rehypePlugins: [rehypeSlug],
       }),
     },
+    articleReadingTimes(new URL("./src/content/articles/", import.meta.url)),
     cloudflare({ viteEnvironment: { name: "ssr" } }),
     tailwindcss(),
     tanstackStart({
