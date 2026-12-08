@@ -422,6 +422,100 @@ body {
   font-weight: 500;
 }
 
+/* Markdown articles (/articles/*). Used together with .legal-prose. */
+.article-prose h1 {
+  color: var(--color-raycast-ink);
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+@media (min-width: 768px) {
+  .article-prose h1 {
+    font-size: 40px;
+    line-height: 48px;
+  }
+}
+
+.article-prose > h1 + * {
+  margin-top: 24px;
+}
+
+.article-prose h2 {
+  display: block;
+}
+
+.article-prose > h2 {
+  margin-top: 40px;
+}
+
+.article-prose :is(h2, h3) {
+  scroll-margin-top: 72px;
+}
+
+.article-prose ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.article-prose > hr {
+  margin-top: 40px;
+  border-color: var(--color-raycast-hairline-soft);
+}
+
+.article-prose blockquote {
+  border-left: 2px solid var(--color-brand-accent);
+  padding-left: 18px;
+}
+
+.article-prose p:has(> img) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.article-prose p > img {
+  flex: 1 1 300px;
+  min-width: 0;
+  height: auto;
+}
+
+.article-table {
+  overflow-x: auto;
+  border: 1px solid var(--color-raycast-hairline);
+  border-radius: var(--radius-lg);
+}
+
+.article-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.article-table :is(th, td) {
+  min-width: 140px;
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.article-table th {
+  background: var(--color-raycast-surface);
+  color: var(--color-raycast-ink);
+  font-weight: 600;
+}
+
+.article-table tr + tr td,
+.article-table tbody tr:first-child td {
+  border-top: 1px solid var(--color-raycast-hairline);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .caret-blink,
   .listen-bar,

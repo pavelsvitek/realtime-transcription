@@ -31,7 +31,7 @@ check() {
 
 VARY='vary:.*accept(,| |$)'
 
-for page in / /mcp /support /privacy /terms; do
+for page in / /mcp /articles /articles/amie-vs-jamie /support /privacy /terms; do
   md="${page}.md"
   [ "$page" = / ] && md=/index.md
   check "$page" "text/markdown" 200 "text/markdown" "# " "$VARY"
@@ -49,6 +49,7 @@ done
 check / "application/pdf" 406 "text/plain" "text/markdown" "$VARY"
 check /__agent-404-probe "text/markdown" 404 "text/markdown" "/llms.txt" "$VARY"
 check /__agent-404-probe "text/html" 404 "text/html" "" "$VARY"
+check /articles/__agent-404-probe "text/html" 404 "text/html" "" "$VARY"
 check /llms.txt "*/*" 200 "text/plain" "### When to use Amie"
 check /sitemap.xml "*/*" 200 "application/xml" "/mcp</loc>"
 check /robots.txt "*/*" 200 "text/plain" "Sitemap:"

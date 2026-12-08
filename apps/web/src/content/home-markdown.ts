@@ -41,6 +41,7 @@ ${faq}
 
 - [MCP server and API docs](${SITE_URL}/mcp.md)
 - [Support](${SITE_URL}/support.md)
+- [Articles](${SITE_URL}/articles.md)
 - [Privacy Policy](${SITE_URL}/privacy.md)
 - [Terms](${SITE_URL}/terms.md)
 - [Source code](${GITHUB_URL})
