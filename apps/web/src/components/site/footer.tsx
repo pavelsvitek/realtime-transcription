@@ -145,6 +145,25 @@ export function Footer() {
               />
             </picture>
           </a>
+          <a
+            href="https://nicklaunches.com/products/amie-2/"
+            target="_blank"
+            rel="noopener"
+            className="self-start"
+          >
+            <picture>
+              <source
+                srcSet="https://nicklaunches.com/badges/featured-dark.png"
+                media="(prefers-color-scheme: dark)"
+              />
+              <img
+                src="https://nicklaunches.com/badges/featured.png"
+                alt="Amie on Nick Launches"
+                width={244}
+                height={56}
+              />
+            </picture>
+          </a>
         </div>
 
         <nav
