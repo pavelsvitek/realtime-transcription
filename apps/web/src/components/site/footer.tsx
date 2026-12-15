@@ -158,7 +158,7 @@ export function Footer() {
               className="self-start"
             >
               <img
-                src="https://launchigniter.com/api/badge/amie?theme=neutral"
+                src="https://launchigniter.com/api/badge/amie?theme=dark"
                 alt="Featured on LaunchIgniter"
                 width={140}
                 height={36}
