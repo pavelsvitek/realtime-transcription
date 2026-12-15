@@ -94,6 +94,37 @@ export function Footer() {
               height={43}
             />
           </a>
+          <a
+            href="https://twelve.tools"
+            target="_blank"
+            rel="noopener"
+            className="self-start"
+          >
+            <picture>
+              <source
+                srcSet="https://twelve.tools/badge2-dark.svg"
+                media="(prefers-color-scheme: dark)"
+              />
+              <img
+                src="https://twelve.tools/badge0-white.svg"
+                alt="Featured on Twelve Tools"
+                width={148}
+                height={40}
+              />
+            </picture>
+          </a>
+          <a
+            href="https://fazier.com"
+            target="_blank"
+            rel="noopener"
+            className="self-start"
+          >
+            <img
+              src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=neutral"
+              alt="Fazier badge"
+              width={120}
+            />
+          </a>
         </div>
 
         <nav
