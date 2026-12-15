@@ -81,75 +81,117 @@ export function Footer() {
               Real-time · Runs on your Mac
             </span>
           </div>
-          <a
-            href="https://www.claudeai.directory/launches/amie-free-meeting-transcription"
-            target="_blank"
-            rel="noopener"
-            className="self-start"
-          >
-            <img
-              src="https://www.claudeai.directory/badge/amie-free-meeting-transcription?theme=dark"
-              alt="Amie - free meeting transcription - Listed on Claude AI Directory"
-              width={140}
-              height={34}
-              className="block h-auto w-[140px]"
-            />
-          </a>
-          <a
-            href="https://twelve.tools"
-            target="_blank"
-            rel="noopener"
-            className="self-start"
-          >
-            <img
-              src="https://twelve.tools/badge2-dark.svg"
-              alt="Featured on Twelve Tools"
-              width={140}
-              height={38}
-              className="block h-auto w-[140px]"
-            />
-          </a>
-          <a
-            href="https://fazier.com"
-            target="_blank"
-            rel="noopener"
-            className="self-start"
-          >
-            <img
-              src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=neutral"
-              alt="Fazier badge"
-              width={140}
-              className="block h-auto w-[140px]"
-            />
-          </a>
-          <a
-            href="https://dang.ai"
-            target="_blank"
-            rel="dofollow noopener"
-            className="self-start"
-          >
-            <img
-              src="https://assets.dang.ai/badges/dang-verified-dark.png"
-              alt="Verified on DANG!"
-              width={140}
-              height={51}
-              className="block h-auto w-[140px]"
-            />
-          </a>
-          <a
-            href="https://nicklaunches.com/products/amie-2/"
-            target="_blank"
-            rel="noopener"
-            className="self-start"
-          >
-            <img
-              src="https://nicklaunches.com/badges/featured-dark.png"
-              alt="Amie on Nick Launches"
-              width={140}
-              height={32}
-              className="block h-auto w-[140px]"
-            />
-          </a>
+          <div className="grid w-[292px] max-w-full grid-cols-2 items-start gap-3">
+            <a
+              href="https://www.claudeai.directory/launches/amie-free-meeting-transcription"
+              target="_blank"
+              rel="noopener"
+              className="self-start"
+            >
+              <img
+                src="https://www.claudeai.directory/badge/amie-free-meeting-transcription?theme=dark"
+                alt="Amie - free meeting transcription - Listed on Claude AI Directory"
+                width={140}
+                height={34}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://twelve.tools"
+              target="_blank"
+              rel="noopener"
+              className="self-start"
+            >
+              <img
+                src="https://twelve.tools/badge2-dark.svg"
+                alt="Featured on Twelve Tools"
+                width={140}
+                height={38}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://fazier.com"
+              target="_blank"
+              rel="noopener"
+              className="self-start"
+            >
+              <img
+                src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=neutral"
+                alt="Fazier badge"
+                width={140}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://dang.ai"
+              target="_blank"
+              rel="dofollow noopener"
+              className="self-start"
+            >
+              <img
+                src="https://assets.dang.ai/badges/dang-verified-dark.png"
+                alt="Verified on DANG!"
+                width={140}
+                height={51}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://nicklaunches.com/products/amie-2/"
+              target="_blank"
+              rel="noopener"
+              className="self-start"
+            >
+              <img
+                src="https://nicklaunches.com/badges/featured-dark.png"
+                alt="Amie on Nick Launches"
+                width={140}
+                height={32}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://launchigniter.com/product/amie?ref=badge-amie"
+              target="_blank"
+              rel="noopener"
+              className="self-start"
+            >
+              <img
+                src="https://launchigniter.com/api/badge/amie?theme=dark"
+                alt="Featured on LaunchIgniter"
+                width={140}
+                height={36}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://www.codehype.ai/product/amie?utm_source=codehype_badge"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="self-start"
+            >
+              <img
+                src="https://www.codehype.ai/badges/amie.svg?variant=find-us&v=20"
+                alt="Featured on CodeHype"
+                width={140}
+                height={50}
+                className="block h-auto w-[140px]"
+              />
+            </a>
+            <a
+              href="https://startupbase.io/products/amie?utm_source=startupbase&utm_medium=badge&utm_campaign=launch-badge-light"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="self-start"
+            >
+              <img
+                src="https://statics.startupbase.io/site/badges/launched-on-sb.svg"
+                alt="Launched on StartupBase"
+                className="block h-auto w-[140px]"
+              />
+            </a>
+          </div>
         </div>
 
         <nav
