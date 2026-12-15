@@ -44,9 +44,11 @@ describe("llms.txt", () => {
     expect(llms).toContain(MCP_CLAUDE_CODE);
   });
 
+  // Single articles are reached through the articles index.
   it("links to every page's Markdown, and nothing that does not exist", () => {
     const links = siteLinks(llms);
-    expect(new Set(links)).toEqual(new Set(markdownUrls));
+    const expected = markdownUrls.filter((url) => !url.startsWith(`${SITE_URL}/articles/`));
+    expect(new Set(links)).toEqual(new Set(expected));
   });
 });
 

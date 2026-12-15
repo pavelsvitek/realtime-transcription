@@ -21,6 +21,7 @@ const columns: { title: string; links: FooterLink[] }[] = [
       { label: "Download for Mac", href: "/#download" },
       { label: "Release notes", href: "#" },
       { label: "Docs", href: "/mcp" },
+      { label: "Articles", href: "/articles" },
       { label: "GitHub", href: GITHUB_URL },
     ],
   },

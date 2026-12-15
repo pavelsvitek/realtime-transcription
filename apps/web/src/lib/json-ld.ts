@@ -1,3 +1,4 @@
+import { articlePath, type Article } from "@/content/articles";
 import { FAQ_JSON_LD } from "@/content/faq";
 import { GITHUB_URL, OG_IMAGE, SITE_NAME, SITE_URL } from "./site";
 
@@ -33,3 +34,21 @@ export const HOME_JSON_LD = {
     FAQ_JSON_LD,
   ],
 };
+
+/** schema.org description of one article, for its page head. */
+export function articleJsonLd(article: Article) {
+  const url = `${SITE_URL}${articlePath(article.slug)}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: article.title,
+    description: article.description,
+    datePublished: article.date,
+    author: { "@type": "Person", name: article.author },
+    publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+    image: OG_IMAGE.url,
+    keywords: article.tags.join(", "),
+    url,
+    mainEntityOfPage: url,
+  };
+}

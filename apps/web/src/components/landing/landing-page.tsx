@@ -5,6 +5,7 @@ import { Footer } from "@/components/site/footer";
 import { GridBackground } from "@/components/landing/grid-background";
 import { Hero } from "@/components/landing/hero";
 import { HeroClaudeCard } from "@/components/landing/hero-claude-card";
+import { LatestArticles } from "@/components/landing/latest-articles";
 import { McpSection } from "@/components/landing/mcp-section";
 import { MeetingSummary } from "@/components/landing/meeting-summary";
 import { PrimaryNav } from "@/components/site/primary-nav";
@@ -60,6 +61,7 @@ export function LandingPage() {
       <McpSection />
       <div className="page-zoom">
         <FaqSection />
+        <LatestArticles />
         <Footer />
       </div>
     </main>
