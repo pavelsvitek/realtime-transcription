@@ -90,8 +90,9 @@ export function Footer() {
             <img
               src="https://www.claudeai.directory/badge/amie-free-meeting-transcription?theme=dark"
               alt="Amie - free meeting transcription - Listed on Claude AI Directory"
-              width={176}
-              height={43}
+              width={140}
+              height={34}
+              className="block h-auto w-[140px]"
             />
           </a>
           <a
@@ -108,8 +109,9 @@ export function Footer() {
               <img
                 src="https://twelve.tools/badge0-white.svg"
                 alt="Featured on Twelve Tools"
-                width={148}
-                height={40}
+                width={140}
+                height={38}
+                className="block h-auto w-[140px]"
               />
             </picture>
           </a>
@@ -122,7 +124,8 @@ export function Footer() {
             <img
               src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=neutral"
               alt="Fazier badge"
-              width={120}
+              width={140}
+              className="block h-auto w-[140px]"
             />
           </a>
           <a
@@ -139,9 +142,9 @@ export function Footer() {
               <img
                 src="https://assets.dang.ai/badges/dang-verified-light.png"
                 alt="Verified on DANG!"
-                width={260}
-                height={94}
-                className="block h-auto w-[260px] max-w-full"
+                width={140}
+                height={51}
+                className="block h-auto w-[140px]"
               />
             </picture>
           </a>
@@ -159,8 +162,9 @@ export function Footer() {
               <img
                 src="https://nicklaunches.com/badges/featured.png"
                 alt="Amie on Nick Launches"
-                width={244}
-                height={56}
+                width={140}
+                height={32}
+                className="block h-auto w-[140px]"
               />
             </picture>
           </a>
