@@ -101,19 +101,13 @@ export function Footer() {
             rel="noopener"
             className="self-start"
           >
-            <picture>
-              <source
-                srcSet="https://twelve.tools/badge2-dark.svg"
-                media="(prefers-color-scheme: dark)"
-              />
-              <img
-                src="https://twelve.tools/badge0-white.svg"
-                alt="Featured on Twelve Tools"
-                width={140}
-                height={38}
-                className="block h-auto w-[140px]"
-              />
-            </picture>
+            <img
+              src="https://twelve.tools/badge2-dark.svg"
+              alt="Featured on Twelve Tools"
+              width={140}
+              height={38}
+              className="block h-auto w-[140px]"
+            />
           </a>
           <a
             href="https://fazier.com"
@@ -134,19 +128,13 @@ export function Footer() {
             rel="dofollow noopener"
             className="self-start"
           >
-            <picture>
-              <source
-                srcSet="https://assets.dang.ai/badges/dang-verified-dark.png"
-                media="(prefers-color-scheme: dark)"
-              />
-              <img
-                src="https://assets.dang.ai/badges/dang-verified-light.png"
-                alt="Verified on DANG!"
-                width={140}
-                height={51}
-                className="block h-auto w-[140px]"
-              />
-            </picture>
+            <img
+              src="https://assets.dang.ai/badges/dang-verified-dark.png"
+              alt="Verified on DANG!"
+              width={140}
+              height={51}
+              className="block h-auto w-[140px]"
+            />
           </a>
           <a
             href="https://nicklaunches.com/products/amie-2/"
@@ -154,19 +142,13 @@ export function Footer() {
             rel="noopener"
             className="self-start"
           >
-            <picture>
-              <source
-                srcSet="https://nicklaunches.com/badges/featured-dark.png"
-                media="(prefers-color-scheme: dark)"
-              />
-              <img
-                src="https://nicklaunches.com/badges/featured.png"
-                alt="Amie on Nick Launches"
-                width={140}
-                height={32}
-                className="block h-auto w-[140px]"
-              />
-            </picture>
+            <img
+              src="https://nicklaunches.com/badges/featured-dark.png"
+              alt="Amie on Nick Launches"
+              width={140}
+              height={32}
+              className="block h-auto w-[140px]"
+            />
           </a>
         </div>
 
