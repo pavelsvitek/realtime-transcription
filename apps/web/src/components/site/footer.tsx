@@ -125,6 +125,26 @@ export function Footer() {
               width={120}
             />
           </a>
+          <a
+            href="https://dang.ai"
+            target="_blank"
+            rel="dofollow noopener"
+            className="self-start"
+          >
+            <picture>
+              <source
+                srcSet="https://assets.dang.ai/badges/dang-verified-dark.png"
+                media="(prefers-color-scheme: dark)"
+              />
+              <img
+                src="https://assets.dang.ai/badges/dang-verified-light.png"
+                alt="Verified on DANG!"
+                width={260}
+                height={94}
+                className="block h-auto w-[260px] max-w-full"
+              />
+            </picture>
+          </a>
         </div>
 
         <nav
