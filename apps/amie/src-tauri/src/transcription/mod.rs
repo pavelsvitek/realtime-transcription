@@ -14,6 +14,7 @@ pub mod nemotron;
 pub mod output_tap;
 pub mod pipeline;
 pub mod service;
+pub mod session_limit;
 pub mod system_audio;
 pub mod transcript_store;
 pub mod worker;
@@ -26,4 +27,5 @@ pub use debug_dump::{debug_save_enabled, DebugSession, StreamCaptureStats, Strea
 pub use flac_convert::convert_wav_to_flac_background;
 pub use mic_mute::MicMuteGate;
 pub use pipeline::{AsrOutput, AsrWord, StreamingAsr, StreamingPipeline};
-pub use service::TranscriptionService;
+pub use service::{finish_auto_stopped_session, TranscriptionService};
+pub use session_limit::MAX_MEETING_DURATION;

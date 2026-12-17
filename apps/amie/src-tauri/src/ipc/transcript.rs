@@ -22,7 +22,25 @@ pub struct TranscriptCommit {
     pub segment_id: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// Why an active transcription session finished automatically instead of
+/// being stopped manually by the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoStopReason {
+    LidClosed,
+    MaxDurationReached,
+}
+
+impl AutoStopReason {
+    pub fn as_telemetry_str(self) -> &'static str {
+        match self {
+            Self::LidClosed => "lid_closed",
+            Self::MaxDurationReached => "max_duration_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionStatus {
     pub active: bool,
@@ -32,6 +50,10 @@ pub struct TranscriptionStatus {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_stop_reason: Option<AutoStopReason>,
 }
 
 /// Point-in-time capture of the in-process session, used to restore the live
@@ -151,9 +173,7 @@ mod tests {
     fn status_omits_none_fields() {
         let status = TranscriptionStatus {
             active: true,
-            loading: None,
-            model: None,
-            error: None,
+            ..Default::default()
         };
 
         let json = serde_json::to_value(&status).unwrap();
@@ -161,6 +181,8 @@ mod tests {
         assert!(json.get("loading").is_none());
         assert!(json.get("model").is_none());
         assert!(json.get("error").is_none());
+        assert!(json.get("meetingId").is_none());
+        assert!(json.get("autoStopReason").is_none());
     }
 
     #[test]
@@ -169,7 +191,7 @@ mod tests {
             active: false,
             loading: Some(true),
             model: Some("Nemotron Labs Unified ASR 0.6B CoreML".into()),
-            error: None,
+            ..Default::default()
         };
 
         let json = serde_json::to_value(&status).unwrap();
@@ -177,6 +199,31 @@ mod tests {
         assert_eq!(json["loading"], true);
         assert_eq!(json["model"], "Nemotron Labs Unified ASR 0.6B CoreML");
         assert!(json.get("error").is_none());
+    }
+
+    #[test]
+    fn status_serializes_auto_stop_reason_and_meeting_id() {
+        let lid = TranscriptionStatus {
+            active: false,
+            meeting_id: Some("m-lid".into()),
+            auto_stop_reason: Some(AutoStopReason::LidClosed),
+            ..Default::default()
+        };
+        let lid_json = serde_json::to_value(&lid).unwrap();
+        assert_eq!(lid_json["active"], false);
+        assert_eq!(lid_json["meetingId"], "m-lid");
+        assert_eq!(lid_json["autoStopReason"], "lidClosed");
+        assert!(lid_json.get("meeting_id").is_none());
+        assert!(lid_json.get("auto_stop_reason").is_none());
+
+        let cap = TranscriptionStatus {
+            active: false,
+            meeting_id: Some("m-cap".into()),
+            auto_stop_reason: Some(AutoStopReason::MaxDurationReached),
+            ..Default::default()
+        };
+        let cap_json = serde_json::to_value(&cap).unwrap();
+        assert_eq!(cap_json["autoStopReason"], "maxDurationReached");
     }
 
     #[test]

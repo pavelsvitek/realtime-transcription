@@ -3,8 +3,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
-use tauri::{AppHandle, Emitter};
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::audio_device::DeviceSelection;
 use crate::config::AppConfig;
@@ -17,6 +19,8 @@ use crate::speakers::{
     speaker_for_segment, start_speaker_watch, AppMute, MeetBridge, SpeakerSink, SpeakerTimeline,
     SpeakerWatch,
 };
+use crate::state::TranscriptionHandle;
+use crate::telemetry::TelemetryService;
 use crate::transcription::asr::LoadedEngine;
 use crate::transcription::audio_source::AudioSource;
 use crate::transcription::backend::AsrBackend;
@@ -25,6 +29,9 @@ use crate::transcription::cpal_capture::{CaptureCounters, CaptureOptions};
 use crate::transcription::debug_dump::{DebugSession, StreamCaptureStats};
 use crate::transcription::flac_convert::convert_wav_to_flac_background;
 use crate::transcription::mic_mute::MicMuteGate;
+use crate::transcription::session_limit::{
+    spawn_session_limit_watchdog, SessionLimitGuard, MAX_MEETING_DURATION,
+};
 use crate::transcription::transcript_store::TranscriptStore;
 use crate::transcription::worker;
 
@@ -43,6 +50,7 @@ struct StreamPair {
 }
 
 struct RunningState {
+    session_id: u64,
     stop_flag: Arc<AtomicBool>,
     source: AudioSource,
     /// Present when `source` is `Mic` or `Both`.
@@ -52,11 +60,14 @@ struct RunningState {
     debug: Option<Arc<DebugSession>>,
     meeting_id: Option<String>,
     speaker_watch: Option<SpeakerWatch>,
+    /// Cancels the 2-hour duration cap watchdog when this session ends.
+    _limit_guard: Option<SessionLimitGuard>,
 }
 
 pub struct TranscriptionService {
     running: Mutex<Option<RunningState>>,
     models: Mutex<Option<LoadedEngine>>,
+    session_counter: AtomicU64,
     segment_counter: Arc<AtomicU64>,
     transcript: TranscriptStore,
     last_export: Mutex<Option<TranscriptExport>>,
@@ -65,6 +76,7 @@ pub struct TranscriptionService {
     meet_bridge: MeetBridge,
     /// Devices the user picked. Applied at start and on hot-swap.
     devices: Mutex<DeviceSelection>,
+    max_meeting_duration: Duration,
 }
 
 impl TranscriptionService {
@@ -72,6 +84,7 @@ impl TranscriptionService {
         Self {
             running: Mutex::new(None),
             models: Mutex::new(None),
+            session_counter: AtomicU64::new(0),
             segment_counter: Arc::new(AtomicU64::new(0)),
             transcript: TranscriptStore::new(),
             last_export: Mutex::new(None),
@@ -79,6 +92,7 @@ impl TranscriptionService {
             summaries: None,
             meet_bridge: MeetBridge::new(),
             devices: Mutex::new(DeviceSelection::default()),
+            max_meeting_duration: MAX_MEETING_DURATION,
         }
     }
 
@@ -96,6 +110,11 @@ impl TranscriptionService {
 
     pub fn with_meet_bridge(mut self, meet_bridge: MeetBridge) -> Self {
         self.meet_bridge = meet_bridge;
+        self
+    }
+
+    pub fn with_max_meeting_duration(mut self, max_meeting_duration: Duration) -> Self {
+        self.max_meeting_duration = max_meeting_duration;
         self
     }
 
@@ -186,8 +205,7 @@ impl TranscriptionService {
                 TranscriptionStatus {
                     active: false,
                     loading: Some(true),
-                    model: None,
-                    error: None,
+                    ..Default::default()
                 },
             );
         }
@@ -323,7 +341,26 @@ impl TranscriptionService {
             })
         });
 
+        let session_id = self.session_counter.fetch_add(1, Ordering::Relaxed) + 1;
+        let max_duration = self.max_meeting_duration;
+        let limit_guard = app_handle.as_ref().map(|app| {
+            let app = app.clone();
+            spawn_session_limit_watchdog(max_duration, move || {
+                tracing::info!(
+                    session_id,
+                    max_duration_secs = max_duration.as_secs(),
+                    "Meeting reached hard duration cap; finishing transcription automatically"
+                );
+                finish_auto_stopped_session(
+                    &app,
+                    Some(session_id),
+                    AutoStopReason::MaxDurationReached,
+                );
+            })
+        });
+
         *running = Some(RunningState {
+            session_id,
             stop_flag,
             source,
             mic,
@@ -331,6 +368,7 @@ impl TranscriptionService {
             debug: debug_session,
             meeting_id,
             speaker_watch,
+            _limit_guard: limit_guard,
         });
 
         drop(models_guard);
@@ -340,9 +378,8 @@ impl TranscriptionService {
                 event_names::STATUS,
                 TranscriptionStatus {
                     active: true,
-                    loading: None,
                     model: Some(model_name),
-                    error: None,
+                    ..Default::default()
                 },
             );
             crate::audio_device::emit_device_update(app);
@@ -382,9 +419,8 @@ impl TranscriptionService {
                         event_names::STATUS,
                         TranscriptionStatus {
                             active: false,
-                            loading: None,
-                            model: None,
                             error: Some(msg.clone()),
+                            ..Default::default()
                         },
                     );
                 }
@@ -465,17 +501,56 @@ impl TranscriptionService {
     }
 
     pub fn stop(&self, app_handle: Option<&AppHandle>) -> Result<TranscriptExport, AppError> {
+        match self.stop_internal(app_handle, None, None)? {
+            Some(export) => Ok(export),
+            None => Ok(self.last_export.lock().unwrap().clone().unwrap_or_else(|| {
+                self.build_export(AudioSource::Mic, self.transcript.text(), None)
+            })),
+        }
+    }
+
+    /// Stops the currently active session, if any, tagged with an automatic
+    /// stop reason. Returns `Ok(None)` when already idle.
+    pub fn stop_active(
+        &self,
+        app_handle: Option<&AppHandle>,
+        reason: AutoStopReason,
+    ) -> Result<Option<TranscriptExport>, AppError> {
+        self.stop_internal(app_handle, None, Some(reason))
+    }
+
+    /// Stops the active session only if its `session_id` matches. Prevents a
+    /// stale duration watchdog from stopping a newly started meeting.
+    pub fn stop_session_if_active(
+        &self,
+        session_id: u64,
+        app_handle: Option<&AppHandle>,
+        reason: AutoStopReason,
+    ) -> Result<Option<TranscriptExport>, AppError> {
+        self.stop_internal(app_handle, Some(session_id), Some(reason))
+    }
+
+    fn stop_internal(
+        &self,
+        app_handle: Option<&AppHandle>,
+        expected_session_id: Option<u64>,
+        auto_stop_reason: Option<AutoStopReason>,
+    ) -> Result<Option<TranscriptExport>, AppError> {
         let mut running = self.running.lock().unwrap();
-        let state = match running.take() {
-            Some(s) => s,
-            None => {
-                return Ok(self.last_export.lock().unwrap().clone().unwrap_or_else(|| {
-                    self.build_export(AudioSource::Mic, self.transcript.text(), None)
-                }));
+        if let Some(expected) = expected_session_id {
+            if running.as_ref().map(|s| s.session_id) != Some(expected) {
+                return Ok(None);
             }
+        }
+        let Some(state) = running.take() else {
+            return Ok(None);
         };
 
-        tracing::info!("Stopping transcription");
+        tracing::info!(?auto_stop_reason, "Stopping transcription");
+
+        // Drop the watchdog guard immediately so a manual or lid-close stop
+        // cancels the 2-hour timer without waiting for worker join.
+        drop(state._limit_guard);
 
         state.stop_flag.store(true, Ordering::Relaxed);
         self.meet_bridge.detach_session();
@@ -600,15 +675,19 @@ impl TranscriptionService {
                 event_names::STATUS,
                 TranscriptionStatus {
                     active: false,
-                    loading: None,
-                    model: None,
-                    error: None,
+                    meeting_id: auto_stop_reason.and_then(|_| export.meeting_id.clone()),
+                    auto_stop_reason,
+                    ..Default::default()
                 },
             );
         }
 
-        tracing::info!(words = export.word_count, "Transcription stopped");
-        Ok(export)
+        tracing::info!(
+            words = export.word_count,
+            ?auto_stop_reason,
+            "Transcription stopped"
+        );
+        Ok(Some(export))
     }
 
     pub fn export_to_file(&self, path: &Path) -> Result<TranscriptExport, AppError> {
@@ -797,9 +876,84 @@ fn emit_to_app(app_handle: &AppHandle, event: TranscriptEvent) {
     }
 }
 
+/// Stops an active transcription session on behalf of an automatic trigger
+/// (MacBook lid close or 2-hour hard cap) and records matching telemetry.
+pub fn finish_auto_stopped_session(
+    app_handle: &AppHandle,
+    expected_session_id: Option<u64>,
+    reason: AutoStopReason,
+) {
+    let Some(handle) = app_handle.try_state::<TranscriptionHandle>() else {
+        return;
+    };
+    let result = match expected_session_id {
+        Some(session_id) => {
+            handle
+                .service
+                .stop_session_if_active(session_id, Some(app_handle), reason)
+        }
+        None => handle.service.stop_active(Some(app_handle), reason),
+    };
+    match result {
+        Ok(Some(export)) => {
+            if let Some(telemetry) = app_handle.try_state::<TelemetryService>() {
+                let duration_sec = telemetry.take_meeting_duration_sec();
+                telemetry.track(
+                    "meeting_ended",
+                    Some(json!({
+                        "source": export.source,
+                        "word_count": export.word_count,
+                        "duration_sec": duration_sec,
+                        "reason": reason.as_telemetry_str(),
+                    })),
+                );
+                telemetry.spawn_flush();
+            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::error!(
+                ?reason,
+                error = %error,
+                "Failed to automatically finish transcription"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    fn temp_store(label: &str) -> (MeetingStore, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "amie-service-test-{label}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let db = dir.join("meetings.db");
+        let store = MeetingStore::open(&db).expect("open temp MeetingStore");
+        (store, dir)
+    }
+
+    fn install_running_session(
+        service: &TranscriptionService,
+        session_id: u64,
+        meeting_id: Option<String>,
+        limit_guard: Option<SessionLimitGuard>,
+    ) {
+        *service.running.lock().unwrap() = Some(RunningState {
+            session_id,
+            stop_flag: Arc::new(AtomicBool::new(false)),
+            source: AudioSource::Mic,
+            mic: None,
+            system: None,
+            debug: None,
+            meeting_id,
+            speaker_watch: None,
+            _limit_guard: limit_guard,
+        });
+    }
 
     #[test]
     fn snapshot_is_inactive_when_idle() {
@@ -809,5 +963,69 @@ mod tests {
         assert!(snapshot.meeting_id.is_none());
         assert!(snapshot.source.is_none());
         assert!(snapshot.backend.is_none());
+    }
+
+    #[test]
+    fn stop_active_returns_none_when_idle() {
+        let service = TranscriptionService::new();
+        let result = service
+            .stop_active(None, AutoStopReason::LidClosed)
+            .expect("stop_active should succeed when idle");
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn stop_session_if_active_ignores_stale_session_id() {
+        let service = TranscriptionService::new();
+        install_running_session(&service, 2, Some("m2".into()), None);
+
+        let stale = service
+            .stop_session_if_active(1, None, AutoStopReason::MaxDurationReached)
+            .expect("stale stop should succeed");
+        assert!(stale.is_none());
+        assert!(
+            service.snapshot().active,
+            "stale watchdog must not stop a newer session"
+        );
+    }
+
+    #[test]
+    fn stop_active_finishes_meeting_and_cancels_limit_watchdog() {
+        let (store, dir) = temp_store("auto-stop");
+        store
+            .insert_live_meeting("m-lid", 1_000, "Untitled meeting")
+            .unwrap();
+        let service = TranscriptionService::with_store(store.clone());
+        service.transcript.append_commit("closing the lid now");
+
+        let fired = Arc::new(AtomicBool::new(false));
+        let fired_clone = Arc::clone(&fired);
+        let guard = spawn_session_limit_watchdog(Duration::from_millis(80), move || {
+            fired_clone.store(true, Ordering::SeqCst);
+        });
+        install_running_session(&service, 1, Some("m-lid".into()), Some(guard));
+
+        let export = service
+            .stop_active(None, AutoStopReason::LidClosed)
+            .expect("stop_active should succeed")
+            .expect("active session should produce export");
+
+        assert!(!service.snapshot().active);
+        assert_eq!(export.meeting_id.as_deref(), Some("m-lid"));
+        assert_eq!(export.text, "closing the lid now");
+
+        let record = store.get_record("m-lid").unwrap();
+        assert_eq!(record.meeting.status, "finished");
+        assert!(record.meeting.finished_at.is_some());
+        assert_eq!(record.segments.len(), 1);
+        assert_eq!(record.segments[0].text, "closing the lid now");
+
+        std::thread::sleep(Duration::from_millis(140));
+        assert!(
+            !fired.load(Ordering::SeqCst),
+            "stopping active session must cancel its duration watchdog"
+        );
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

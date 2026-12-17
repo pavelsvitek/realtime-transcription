@@ -67,6 +67,9 @@ type MeetingsPageProps = {
   /** Shown after a meeting under 5 minutes is saved without an automatic summary. */
   skipAutoSummaryNotice?: boolean;
   onDismissSkipAutoSummaryNotice?: () => void;
+  /** Shown when the meeting finished automatically (e.g. MacBook lid closed or 2-hour cap). */
+  autoStopNotice?: string | null;
+  onDismissAutoStopNotice?: () => void;
   /** True while a live meeting is starting or already listening. */
   meetingInProgress?: boolean;
   onFollowUpMeeting?: (seed: FollowUpSeed) => void;
@@ -96,6 +99,8 @@ export function MeetingsPage({
   arrivedMeetingId = null,
   skipAutoSummaryNotice = false,
   onDismissSkipAutoSummaryNotice,
+  autoStopNotice = null,
+  onDismissAutoStopNotice,
   meetingInProgress = false,
   onFollowUpMeeting,
 }: MeetingsPageProps) {
@@ -534,6 +539,25 @@ export function MeetingsPage({
     />
   ) : null;
 
+  const autoStopBanner = autoStopNotice ? (
+    <div
+      role="status"
+      className="flex shrink-0 items-start gap-3 border-b border-border-default bg-surface-muted px-4 py-2 text-[13px] text-text-secondary"
+    >
+      <span className="min-w-0 flex-1">{autoStopNotice}</span>
+      {onDismissAutoStopNotice && (
+        <button
+          type="button"
+          className="shrink-0 cursor-pointer rounded-sm border-none bg-transparent px-1 py-0 font-[family-name:inherit] text-[16px] leading-[1.2] text-inherit outline-none hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] focus-visible:bg-[color-mix(in_srgb,currentColor_12%,transparent)]"
+          aria-label="Close"
+          onClick={onDismissAutoStopNotice}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  ) : null;
+
   if (view.kind === "detail") {
     const meeting = record?.meeting;
     // While the full record loads, the list row already has the title and
@@ -575,6 +599,7 @@ export function MeetingsPage({
           />
         </header>
 
+        {autoStopBanner}
         {displayError && <ErrorBanner>{displayError}</ErrorBanner>}
         {detailMissing && (
           <ErrorBanner>Meeting not found.</ErrorBanner>
@@ -742,6 +767,7 @@ export function MeetingsPage({
         <h1 className="text-[12px] font-bold">Meetings</h1>
       </header>
 
+      {autoStopBanner}
       {displayError && <ErrorBanner>{displayError}</ErrorBanner>}
 
       {listQuery.isPending && !listQuery.data ? (

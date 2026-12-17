@@ -108,14 +108,13 @@ pub fn run_worker<E>(
                     );
                     emit(TranscriptEvent::Status(TranscriptionStatus {
                         active: true,
-                        loading: None,
-                        model: None,
                         error: Some(
                             "Microphone is silent. Open System Settings → Privacy & Security → \
                              Microphone and enable Amie, then Stop and Start again. \
                              The mic icon should turn red when you talk."
                                 .into(),
                         ),
+                        ..Default::default()
                     }));
                 }
             }
@@ -136,8 +135,6 @@ pub fn run_worker<E>(
                     let identity = crate::speakers::app_identity();
                     emit(TranscriptEvent::Status(TranscriptionStatus {
                         active: true,
-                        loading: None,
-                        model: None,
                         error: Some(format!(
                             "System audio capture is silent. Open System Settings → Privacy & Security \
                              and allow system audio recording for {}, then restart. \
@@ -145,6 +142,7 @@ pub fn run_worker<E>(
                             identity.label,
                             identity.bundle_id.as_deref().unwrap_or("com.pavel.amie"),
                         )),
+                        ..Default::default()
                     }));
                 }
             }
@@ -185,9 +183,8 @@ pub fn run_worker<E>(
                 tracing::error!(error = %e, "ASR processing error");
                 emit(TranscriptEvent::Status(TranscriptionStatus {
                     active: false,
-                    loading: None,
-                    model: None,
                     error: Some(format!("ASR error: {e}")),
+                    ..Default::default()
                 }));
                 if let Some(obs) = observer.take() {
                     obs.on_finished();

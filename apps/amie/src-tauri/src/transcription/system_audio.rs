@@ -28,33 +28,42 @@ pub fn open_system_audio_stream(
     selection: &Option<String>,
     options: CaptureOptions,
 ) -> anyhow::Result<SystemAudioCapture> {
-    let device = crate::audio_device::resolve_output(selection)
-        .ok_or_else(|| anyhow::anyhow!("No output device available"))?;
-    let device_key = crate::audio_device::device_key(&device);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (sender, selection, options);
+        anyhow::bail!("System audio capture is only supported on macOS");
+    }
 
-    tracing::info!(
-        device = %device.name().unwrap_or_else(|_| "output".into()),
-        "Opening system audio loopback (play YouTube in Chrome on the default output)"
-    );
+    #[cfg(target_os = "macos")]
+    {
+        let device = crate::audio_device::resolve_output(selection)
+            .ok_or_else(|| anyhow::anyhow!("No output device available"))?;
+        let device_key = crate::audio_device::device_key(&device);
 
-    // Tap the output ourselves and read it as an input. cpal's loopback reads
-    // the device's microphone instead when the output also has an input
-    // (USB headsets, speakerphones).
-    let output_uid = device_key
-        .as_deref()
-        .and_then(|key| key.strip_prefix("coreaudio:"))
-        .ok_or_else(|| anyhow::anyhow!("Output device has no stable id"))?;
-    let tap = super::output_tap::OutputTap::new(output_uid)?;
-    let tap_device = tap.input_device()?;
-    let mut opened = cpal_capture::open_input_stream(&tap_device, sender, options)?;
-    // Report the speakers being captured, not the tap's aggregate.
-    opened.device_name = device.name().unwrap_or_else(|_| "output".into());
-    Ok(SystemAudioCapture {
-        stream: opened.stream,
-        _tap: tap,
-        sample_rate: opened.sample_rate,
-        device_name: opened.device_name,
-        device_key,
-        counters: opened.counters,
-    })
+        tracing::info!(
+            device = %device.name().unwrap_or_else(|_| "output".into()),
+            "Opening system audio loopback (play YouTube in Chrome on the default output)"
+        );
+
+        // Tap the output ourselves and read it as an input. cpal's loopback reads
+        // the device's microphone instead when the output also has an input
+        // (USB headsets, speakerphones).
+        let output_uid = device_key
+            .as_deref()
+            .and_then(|key| key.strip_prefix("coreaudio:"))
+            .ok_or_else(|| anyhow::anyhow!("Output device has no stable id"))?;
+        let tap = super::output_tap::OutputTap::new(output_uid)?;
+        let tap_device = tap.input_device()?;
+        let mut opened = cpal_capture::open_input_stream(&tap_device, sender, options)?;
+        // Report the speakers being captured, not the tap's aggregate.
+        opened.device_name = device.name().unwrap_or_else(|_| "output".into());
+        Ok(SystemAudioCapture {
+            stream: opened.stream,
+            _tap: tap,
+            sample_rate: opened.sample_rate,
+            device_name: opened.device_name,
+            device_key,
+            counters: opened.counters,
+        })
+    }
 }
