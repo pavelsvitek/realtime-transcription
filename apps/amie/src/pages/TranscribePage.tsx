@@ -132,7 +132,10 @@ export function TranscribePage({
       listening: isActive,
       loading: isLoading && !isActive,
     });
-  }, [isActive, isLoading, onLiveSessionChange]);
+    if (!isActive && !isLoading && !stopping) {
+      setFollowUpContext(null);
+    }
+  }, [isActive, isLoading, stopping, onLiveSessionChange]);
 
   const handleStart = async () => {
     if (!canStartRef.current) return;

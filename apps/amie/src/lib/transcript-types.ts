@@ -71,11 +71,15 @@ export type TranscriptPayload = {
   segmentId: string;
 };
 
+export type AutoStopReason = "lidClosed" | "maxDurationReached";
+
 export type TranscriptionStatusPayload = {
   active: boolean;
   loading?: boolean;
   model?: string;
   error?: string;
+  meetingId?: string;
+  autoStopReason?: AutoStopReason;
 };
 
 export type TranscriptionSnapshot = TranscriptionStatusPayload & {

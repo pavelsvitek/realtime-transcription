@@ -42,6 +42,8 @@ export function useTranscription() {
   const [sessionBackend, setSessionBackend] = useState<AsrBackend | null>(null);
   const unlistenRefs = useRef<UnlistenFn[]>([]);
   const startInFlight = useRef(false);
+  const wasActiveRef = useRef(false);
+  wasActiveRef.current = isActive;
 
   useEffect(() => {
     let cancelled = false;
@@ -53,12 +55,15 @@ export function useTranscription() {
         if (cancelled) {
           return;
         }
+        const stoppedWhileHidden = wasActiveRef.current && !restored.active;
         setIsActive(restored.active);
         setIsLoading(restored.loading);
         setModel(restored.model);
         setSessionSource(restored.source);
         setSessionBackend(restored.backend);
-        if (restored.segments.length > 0) {
+        if (stoppedWhileHidden) {
+          setSegments([]);
+        } else if (restored.segments.length > 0) {
           setSegments((prev) => mergeRestoredTranscript(prev, restored.segments));
         }
       } catch (e) {
@@ -105,7 +110,11 @@ export function useTranscription() {
             setIsStopping(false);
             setSessionSource(null);
             setSessionBackend(null);
-            setSegments((prev) => finalizePartials(prev));
+            if (payload.autoStopReason) {
+              setSegments([]);
+            } else {
+              setSegments((prev) => finalizePartials(prev));
+            }
           }
           if (payload.error) {
             setNotices((prev) =>

@@ -5,6 +5,7 @@ pub mod config;
 mod error;
 mod eval;
 mod ipc;
+pub mod lid_monitor;
 mod llm;
 pub mod mcp;
 mod meetings;
@@ -25,6 +26,8 @@ use tracing_subscriber::EnvFilter;
 
 #[cfg(target_os = "macos")]
 use crate::audio_device::spawn_device_monitor;
+#[cfg(target_os = "macos")]
+use crate::lid_monitor::spawn_lid_monitor;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -101,6 +104,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 let _monitor = spawn_device_monitor(app.handle().clone());
+                let _lid_monitor = spawn_lid_monitor(app.handle().clone());
                 if let Err(err) = app_menu::install_macos_app_menu(app.handle()) {
                     tracing::error!(error = %err, "Failed to install macOS app menu");
                 }
