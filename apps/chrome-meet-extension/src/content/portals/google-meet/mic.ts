@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — the local user's mic button (muted or not). */
+/** Google Meet portal — the local user's mic button (muted or not). */
 
 /** Not localised on purpose: `micro`/`mikro` cover microphone, mikrofon, micrófono, micro, microfono. */
 const MIC_LABEL = /micro|mikro|\bmic\b/i;

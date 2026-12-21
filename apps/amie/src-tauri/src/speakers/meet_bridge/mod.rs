@@ -1,23 +1,54 @@
-//! Google Meet extension speaker-tracking bridge (`meet_bridge`).
-//! Receives remote speaking names from the Chrome/Brave Meet extension over loopback WS.
+//! Browser extension speaker-tracking & call-lifecycle bridge (`meet_bridge`).
+//! Receives remote speaking names, mic mute state, and call-end signals from
+//! Amie for meetings (`apps/chrome-meet-extension`) over loopback WebSocket.
 
+mod auto_stop;
 mod clock;
 mod protocol;
 mod registry;
 mod server;
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 
 use crate::speakers::identity::app_identity;
+use crate::speakers::meeting::running_meeting_app;
 use crate::speakers::sink::SpeakerSink;
 
+pub use auto_stop::{
+    ExtensionSettings, DISCONNECT_GRACE_MS, EXPLICIT_LEAVE_GRACE_MS,
+};
+use auto_stop::{
+    default_settings_path, load_settings, save_settings, AutoStopAction, AutoStopState,
+    PendingAutoStop,
+};
 use clock::wall_now_ms;
-use protocol::ClientMessage;
+pub use protocol::CallLeaveReason;
+use protocol::{CallState, ClientMessage};
 use registry::Registry;
+
+/// Events emitted by `MeetBridge` to the Tauri host when automatic stop-on-call-end
+/// arms, cancels, or fires after the grace period.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutoStopEvent {
+    CallEnding {
+        portal: Option<String>,
+        reason: CallLeaveReason,
+        stop_in_ms: u64,
+    },
+    CallEndingCancelled,
+    StopNow {
+        portal: Option<String>,
+        reason: CallLeaveReason,
+    },
+}
+
+pub type AutoStopHandler = Arc<dyn Fn(AutoStopEvent) + Send + Sync>;
 
 /// Status row for Settings and `get_speaker_tags_status`.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -26,13 +57,15 @@ pub struct GoogleMeetExtensionStatus {
     pub connected: bool,
     pub browsers: Vec<String>,
     pub in_call_tabs: u32,
+    /// Active call portals across in-call tabs (e.g. `"google_meet"`, `"cal_com"`, `"daily"`).
+    pub portals: Vec<String>,
     pub extension_version: Option<String>,
     pub health: String,
-    /// Remote Meet display names currently speaking.
+    /// Remote display names currently speaking.
     pub remote_speaking: Vec<String>,
     /// Local user speaking (extension still sends self ids; not used for remote transcript labels).
     pub self_speaking: Vec<String>,
-    /// The local user's mic is muted in Meet; Amie records silence for it.
+    /// The local user's mic is muted in the browser call; Amie records silence for it.
     pub self_muted: bool,
 }
 
@@ -42,6 +75,7 @@ impl Default for GoogleMeetExtensionStatus {
             connected: false,
             browsers: Vec::new(),
             in_call_tabs: 0,
+            portals: Vec::new(),
             extension_version: None,
             health: "unknown".into(),
             remote_speaking: Vec::new(),
@@ -56,9 +90,13 @@ struct Inner {
     session: Option<SpeakerSink>,
     listen_port: Option<u16>,
     last_names: BTreeSet<String>,
+    auto_stop: AutoStopState,
+    auto_stop_handler: Option<AutoStopHandler>,
+    settings_path: PathBuf,
+    last_active_portal: Option<String>,
 }
 
-/// Owns the loopback server, the Meet tab registry, and the session sink.
+/// Owns the loopback server, the browser tab registry, auto-stop state, and the session sink.
 #[derive(Clone)]
 pub struct MeetBridge {
     inner: Arc<Mutex<Inner>>,
@@ -69,20 +107,101 @@ static INSTALLED: Mutex<Option<MeetBridge>> = Mutex::new(None);
 
 impl MeetBridge {
     pub fn new() -> Self {
+        Self::with_settings_path(default_settings_path())
+    }
+
+    pub fn with_settings_path(settings_path: PathBuf) -> Self {
+        let settings = load_settings(&settings_path);
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 registry: Registry::default(),
                 session: None,
                 listen_port: None,
                 last_names: BTreeSet::new(),
+                auto_stop: AutoStopState::new(settings.auto_stop_on_call_end),
+                auto_stop_handler: None,
+                settings_path,
+                last_active_portal: None,
             })),
             started: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    /// Remember this instance so speaker-tag status can see it without an `AppHandle`.
+    /// Remember this instance so speaker-tag status and settings commands can reach it.
     pub fn install_status_source(&self) {
         *INSTALLED.lock().expect("meet_bridge install") = Some(self.clone());
+    }
+
+    /// Register the host callback that handles call-ending notices and auto-stop execution.
+    pub fn set_auto_stop_handler(&self, handler: AutoStopHandler) {
+        self.inner.lock().expect("meet_bridge").auto_stop_handler = Some(handler);
+    }
+
+    pub fn extension_settings(&self) -> ExtensionSettings {
+        ExtensionSettings {
+            auto_stop_on_call_end: self
+                .inner
+                .lock()
+                .expect("meet_bridge")
+                .auto_stop
+                .is_enabled(),
+        }
+    }
+
+    pub fn set_auto_stop_enabled(&self, enabled: bool) -> Result<ExtensionSettings, String> {
+        let (path, action, handler) = {
+            let mut inner = self.inner.lock().expect("meet_bridge");
+            let action = inner.auto_stop.set_enabled(enabled);
+            (
+                inner.settings_path.clone(),
+                action,
+                inner.auto_stop_handler.clone(),
+            )
+        };
+        let settings = ExtensionSettings {
+            auto_stop_on_call_end: enabled,
+        };
+        save_settings(&path, &settings)?;
+        self.dispatch_auto_stop_action(action, handler);
+        Ok(settings)
+    }
+
+    /// User clicked "Keep recording" during the call-end countdown.
+    pub fn cancel_auto_stop(&self) {
+        let (action, handler) = {
+            let mut inner = self.inner.lock().expect("meet_bridge");
+            let action = inner.auto_stop.cancel_for_session();
+            (action, inner.auto_stop_handler.clone())
+        };
+        self.dispatch_auto_stop_action(action, handler);
+    }
+
+    /// Periodic stale-heartbeat sweep so an abruptly crashed browser tab still triggers
+    /// the disconnect grace timer while recording.
+    pub fn check_stale_call(&self) {
+        let now = unix_ms();
+        let (action, handler) = {
+            let mut inner = self.inner.lock().expect("meet_bridge");
+            if inner.session.is_none()
+                || !inner.auto_stop.saw_browser_call()
+                || inner.auto_stop.has_pending()
+                || inner.registry.is_live(now)
+            {
+                return;
+            }
+            let portal = inner
+                .registry
+                .any_active_portal()
+                .or_else(|| inner.last_active_portal.clone());
+            let action = inner.auto_stop.on_browser_calls_empty(
+                portal,
+                CallLeaveReason::Closed,
+                running_meeting_app().is_some(),
+                now,
+            );
+            (action, inner.auto_stop_handler.clone())
+        };
+        self.dispatch_auto_stop_action(action, handler);
     }
 
     /// Bind `127.0.0.1:47821–47825` in Amie Dev and production Amie.
@@ -90,7 +209,7 @@ impl MeetBridge {
     pub fn start_listening(&self) {
         if !listen_enabled(cfg!(debug_assertions), app_identity().bundle_id.as_deref()) {
             tracing::info!(
-                "meet_bridge idle (Google Meet extension speaker-tracking listen disabled)"
+                "meet_bridge idle (browser extension speaker-tracking listen disabled)"
             );
             return;
         }
@@ -130,6 +249,7 @@ impl MeetBridge {
             connected: snapshot.connected,
             browsers: snapshot.browsers,
             in_call_tabs: snapshot.in_call_tabs,
+            portals: snapshot.portals,
             extension_version: snapshot.extension_version,
             health: snapshot.health,
             remote_speaking: snapshot.remote_speaking,
@@ -138,7 +258,7 @@ impl MeetBridge {
         }
     }
 
-    /// The local user is muted in their Meet call. Read by the mic worker for every
+    /// The local user is muted in their browser call. Read by the mic worker for every
     /// chunk, so it only takes the registry lock.
     pub fn self_muted(&self) -> bool {
         let now = unix_ms();
@@ -150,13 +270,30 @@ impl MeetBridge {
     }
 
     pub fn attach_session(&self, sink: SpeakerSink) {
-        self.inner.lock().expect("meet_bridge").session = Some(sink);
+        let now = unix_ms();
+        let (action, handler) = {
+            let mut inner = self.inner.lock().expect("meet_bridge");
+            inner.session = Some(sink);
+            let has_browser_call =
+                inner.registry.is_live(now) || inner.registry.joined_tab_count() > 0;
+            if has_browser_call {
+                inner.last_active_portal = inner.registry.any_active_portal();
+            }
+            let action = inner.auto_stop.on_session_started(has_browser_call);
+            (action, inner.auto_stop_handler.clone())
+        };
+        self.dispatch_auto_stop_action(action, handler);
     }
 
     pub fn detach_session(&self) {
-        let mut inner = self.inner.lock().expect("meet_bridge");
-        inner.session = None;
-        inner.last_names.clear();
+        let (action, handler) = {
+            let mut inner = self.inner.lock().expect("meet_bridge");
+            inner.session = None;
+            inner.last_names.clear();
+            let action = inner.auto_stop.on_session_stopped();
+            (action, inner.auto_stop_handler.clone())
+        };
+        self.dispatch_auto_stop_action(action, handler);
     }
 
     pub(crate) fn set_listen_port(&self, port: u16) {
@@ -178,32 +315,108 @@ impl MeetBridge {
     }
 
     pub(crate) fn on_disconnect(&self, id: u64) {
-        self.inner
-            .lock()
-            .expect("meet_bridge")
-            .registry
-            .disconnect(id);
+        let now = unix_ms();
+        let (action, handler) = {
+            let mut inner = self.inner.lock().expect("meet_bridge");
+            let had_joined = inner.registry.joined_tab_count() > 0;
+            let portal = inner
+                .registry
+                .connection_portal(id)
+                .or_else(|| inner.last_active_portal.clone());
+            inner.registry.disconnect(id);
+            let action = if had_joined && inner.registry.joined_tab_count() == 0 {
+                inner.auto_stop.on_browser_calls_empty(
+                    portal,
+                    CallLeaveReason::Closed,
+                    running_meeting_app().is_some(),
+                    now,
+                )
+            } else {
+                AutoStopAction::None
+            };
+            (action, inner.auto_stop_handler.clone())
+        };
+        self.dispatch_auto_stop_action(action, handler);
     }
 
     pub(crate) fn on_message(&self, id: u64, message: ClientMessage) {
-        let pending = {
+        let (pending_sink, auto_stop_action, auto_stop_handler) = {
             let mut inner = self.inner.lock().expect("meet_bridge");
             let now = unix_ms();
-            let _changed = inner.registry.apply(id, message, now);
-            if !inner.registry.is_live(now) {
-                return;
-            }
-            let Some(sink) = inner.session.clone() else {
-                return;
+
+            let leave_info = match &message {
+                ClientMessage::Call {
+                    tab,
+                    state: CallState::Left,
+                    portal,
+                    reason,
+                    ..
+                } => Some((
+                    portal
+                        .clone()
+                        .or_else(|| inner.registry.tab_portal(id, tab))
+                        .or_else(|| inner.last_active_portal.clone()),
+                    reason.unwrap_or(CallLeaveReason::Left),
+                )),
+                _ => None,
             };
-            let (names, observed_at) = inner.registry.selected_remote_names(now);
-            if names != inner.last_names {
-                tracing::info!(?names, "meet_bridge speakers (Google Meet extension)");
-                inner.last_names = names.clone();
-            }
-            Some((sink, names, observed_at))
+            let is_active_call_signal = matches!(
+                message,
+                ClientMessage::Call {
+                    state: CallState::Joined,
+                    ..
+                } | ClientMessage::Roster { .. }
+                    | ClientMessage::Speakers { .. }
+                    | ClientMessage::Heartbeat { .. }
+                    | ClientMessage::Mic { .. }
+            );
+            let joined_before = inner.registry.joined_tab_count();
+
+            let _changed = inner.registry.apply(id, message, now);
+            let joined_after = inner.registry.joined_tab_count();
+
+            let auto_stop_action = if let Some((portal, reason)) = leave_info {
+                if joined_before > 0 && joined_after == 0 {
+                    inner.auto_stop.on_browser_calls_empty(
+                        portal,
+                        reason,
+                        running_meeting_app().is_some(),
+                        now,
+                    )
+                } else {
+                    AutoStopAction::None
+                }
+            } else if is_active_call_signal && joined_after > 0 {
+                if let Some(portal) = inner.registry.any_active_portal() {
+                    inner.last_active_portal = Some(portal);
+                }
+                inner.auto_stop.on_browser_call_active()
+            } else {
+                AutoStopAction::None
+            };
+            let auto_stop_handler = inner.auto_stop_handler.clone();
+
+            let pending_sink = if inner.registry.is_live(now) {
+                if let Some(sink) = inner.session.clone() {
+                    let (names, observed_at) = inner.registry.selected_remote_names(now);
+                    if names != inner.last_names {
+                        tracing::info!(?names, "meet_bridge speakers (browser extension)");
+                        inner.last_names = names.clone();
+                    }
+                    Some((sink, names, observed_at))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            (pending_sink, auto_stop_action, auto_stop_handler)
         };
-        if let Some((sink, names, observed_at)) = pending {
+
+        self.dispatch_auto_stop_action(auto_stop_action, auto_stop_handler);
+
+        if let Some((sink, names, observed_at)) = pending_sink {
             let observed = if observed_at > 0.0 {
                 observed_at
             } else {
@@ -214,6 +427,69 @@ impl MeetBridge {
             sink.record(names, at_ms);
         }
     }
+
+    fn dispatch_auto_stop_action(
+        &self,
+        action: AutoStopAction,
+        handler: Option<AutoStopHandler>,
+    ) {
+        match action {
+            AutoStopAction::None => {}
+            AutoStopAction::Cancel => {
+                if let Some(handler) = handler {
+                    handler(AutoStopEvent::CallEndingCancelled);
+                }
+            }
+            AutoStopAction::Arm(pending) => {
+                tracing::info!(
+                    portal = ?pending.portal,
+                    reason = pending.reason.as_str(),
+                    stop_in_ms = pending.stop_in_ms,
+                    "meet_bridge armed auto-stop after browser call ended"
+                );
+                if let Some(handler) = handler {
+                    handler(AutoStopEvent::CallEnding {
+                        portal: pending.portal.clone(),
+                        reason: pending.reason,
+                        stop_in_ms: pending.stop_in_ms,
+                    });
+                }
+                self.spawn_auto_stop_timer(pending);
+            }
+        }
+    }
+
+    fn spawn_auto_stop_timer(&self, pending: PendingAutoStop) {
+        let bridge = self.clone();
+        let generation = pending.generation;
+        let delay = Duration::from_millis(pending.stop_in_ms);
+        let fut = async move {
+            tokio::time::sleep(delay).await;
+            let (due, handler) = {
+                let mut inner = bridge.inner.lock().expect("meet_bridge");
+                let due = inner.auto_stop.confirm_due(generation);
+                (due, inner.auto_stop_handler.clone())
+            };
+            if let Some(due) = due {
+                tracing::info!(
+                    portal = ?due.portal,
+                    reason = due.reason.as_str(),
+                    "meet_bridge auto-stop grace elapsed; stopping recording"
+                );
+                if let Some(handler) = handler {
+                    handler(AutoStopEvent::StopNow {
+                        portal: due.portal,
+                        reason: due.reason,
+                    });
+                }
+            }
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(fut);
+        } else {
+            tauri::async_runtime::spawn(fut);
+        }
+    }
 }
 
 impl Default for MeetBridge {
@@ -222,9 +498,12 @@ impl Default for MeetBridge {
     }
 }
 
+pub fn installed_bridge() -> Option<MeetBridge> {
+    INSTALLED.lock().expect("meet_bridge status").clone()
+}
+
 pub fn installed_status() -> GoogleMeetExtensionStatus {
-    let installed = INSTALLED.lock().expect("meet_bridge status").clone();
-    installed
+    installed_bridge()
         .map(|meet_bridge| meet_bridge.snapshot())
         .unwrap_or_default()
 }
@@ -254,6 +533,12 @@ mod tests {
 
     use crate::speakers::timeline::SpeakerTimeline;
 
+    fn temp_settings_path(label: &str) -> PathBuf {
+        std::env::temp_dir()
+            .join(format!("amie-meet-bridge-test-{label}-{}", uuid::Uuid::new_v4()))
+            .join("extension_settings.json")
+    }
+
     #[test]
     fn listen_gate_is_on_for_dev_and_release() {
         assert!(listen_enabled(true, Some("com.pavel.amie.dev")));
@@ -272,7 +557,7 @@ mod tests {
 
     #[tokio::test]
     async fn extension_origin_handshakes_and_a_page_origin_is_rejected() {
-        let meet_bridge = MeetBridge::new();
+        let meet_bridge = MeetBridge::with_settings_path(temp_settings_path("handshake"));
         let timeline = Arc::new(Mutex::new(SpeakerTimeline::new()));
         let captured = Arc::new(AtomicU64::new(48_000));
         let speaker_cut = Arc::new(AtomicU64::new(0));
@@ -312,7 +597,7 @@ mod tests {
         let now = unix_ms() as f64;
         for frame in [
             format!(
-                r#"{{"type":"call","tab":"b1f:1","state":"joined","meeting_code":"abc-defg-hij","observed_at":{now}}}"#
+                r#"{{"type":"call","tab":"b1f:1","state":"joined","portal":"cal_com","meeting_code":"scfiKTzPAQHXBWQKq4nqTi","observed_at":{now}}}"#
             ),
             r#"{"type":"roster","tab":"b1f:1","participants":[{"id":"spaces/a/devices/1","name":"Ada Lovelace","self":false},{"id":"spaces/a/devices/2","name":"Pavel Svitek","self":true}]}"#.to_string(),
             format!(
@@ -328,6 +613,7 @@ mod tests {
         assert!(status.connected);
         assert_eq!(status.browsers, vec!["brave".to_string()]);
         assert_eq!(status.in_call_tabs, 1);
+        assert_eq!(status.portals, vec!["cal_com".to_string()]);
         assert_eq!(status.health, "ok");
         assert_eq!(status.remote_speaking, vec!["Ada Lovelace".to_string()]);
         assert_eq!(status.self_speaking, vec!["Pavel Svitek".to_string()]);
@@ -336,6 +622,85 @@ mod tests {
         assert_eq!(speaker_cut.load(Ordering::Relaxed), 1);
 
         task.abort();
+    }
+
+    #[tokio::test]
+    async fn call_ended_emits_ending_and_cancel_on_rejoin() {
+        let meet_bridge = MeetBridge::with_settings_path(temp_settings_path("auto-stop"));
+        let events = Arc::new(Mutex::new(Vec::<AutoStopEvent>::new()));
+        let captured_events = events.clone();
+        meet_bridge.set_auto_stop_handler(Arc::new(move |event| {
+            captured_events.lock().unwrap().push(event);
+        }));
+
+        let timeline = Arc::new(Mutex::new(SpeakerTimeline::new()));
+        let captured = Arc::new(AtomicU64::new(48_000));
+        let speaker_cut = Arc::new(AtomicU64::new(0));
+        meet_bridge.attach_session(SpeakerSink::new(
+            timeline,
+            captured,
+            48_000,
+            speaker_cut,
+        ));
+
+        let conn = meet_bridge.on_hello("brave", "0.1.0", "b1f");
+        let now = unix_ms() as f64;
+        meet_bridge.on_message(
+            conn,
+            ClientMessage::Call {
+                tab: "b1f:1:4".into(),
+                state: CallState::Joined,
+                meeting_code: Some("scfiKTzPAQHXBWQKq4nqTi".into()),
+                portal: Some("cal_com".into()),
+                reason: None,
+                observed_at: now,
+            },
+        );
+        meet_bridge.on_message(
+            conn,
+            ClientMessage::Call {
+                tab: "b1f:1:4".into(),
+                state: CallState::Left,
+                meeting_code: Some("scfiKTzPAQHXBWQKq4nqTi".into()),
+                portal: Some("cal_com".into()),
+                reason: Some(CallLeaveReason::Ended),
+                observed_at: now + 100.0,
+            },
+        );
+
+        assert_eq!(
+            events.lock().unwrap().as_slice(),
+            &[AutoStopEvent::CallEnding {
+                portal: Some("cal_com".into()),
+                reason: CallLeaveReason::Ended,
+                stop_in_ms: EXPLICIT_LEAVE_GRACE_MS,
+            }]
+        );
+
+        // Rejoining before the 3s grace expires cancels auto-stop.
+        meet_bridge.on_message(
+            conn,
+            ClientMessage::Call {
+                tab: "b1f:1:4".into(),
+                state: CallState::Joined,
+                meeting_code: Some("scfiKTzPAQHXBWQKq4nqTi".into()),
+                portal: Some("cal_com".into()),
+                reason: None,
+                observed_at: now + 500.0,
+            },
+        );
+
+        assert_eq!(
+            events.lock().unwrap().as_slice(),
+            &[
+                AutoStopEvent::CallEnding {
+                    portal: Some("cal_com".into()),
+                    reason: CallLeaveReason::Ended,
+                    stop_in_ms: EXPLICIT_LEAVE_GRACE_MS,
+                },
+                AutoStopEvent::CallEndingCancelled,
+            ]
+        );
     }
 
     fn request(port: u16, origin: &str) -> tokio_tungstenite::tungstenite::http::Request<()> {

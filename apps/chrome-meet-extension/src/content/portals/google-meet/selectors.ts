@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — DOM hooks for Meet level meters (not speaking-class names). */
+/** Google Meet portal — DOM hooks for Meet level meters (not speaking-class names). */
 
 export type Selectors = {
   participant: string;

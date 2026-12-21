@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — find a replacement level meter if `QgSmzd` disappears. */
+/** Google Meet portal — find a replacement level meter if `QgSmzd` disappears. */
 
 export type ClassFlip = { tokens: string; at: number };
 

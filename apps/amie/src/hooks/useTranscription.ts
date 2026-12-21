@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AudioSource,
   AsrBackend,
+  CallEndingPayload,
   MicLevelPayload,
   TranscriptSegment,
   TranscriptPayload,
@@ -12,6 +13,7 @@ import type {
 import {
   EVENT_TRANSCRIPT_COMMIT,
   EVENT_TRANSCRIPT_PARTIAL,
+  EVENT_TRANSCRIPTION_CALL_ENDING,
   EVENT_TRANSCRIPTION_MIC_LEVEL,
   EVENT_TRANSCRIPTION_STATUS,
   EVENT_TRANSCRIPTION_SYSTEM_LEVEL,
@@ -34,6 +36,7 @@ export function useTranscription() {
   const [isActive, setIsActive] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
+  const [callEnding, setCallEnding] = useState<CallEndingPayload | null>(null);
   const [notices, setNotices] = useState<CaptureNotice[]>([]);
   const dismissedNotices = useRef(new Set<string>());
   const heardSound = useRef(new Set<SilenceSource>());
@@ -103,6 +106,7 @@ export function useTranscription() {
           setIsLoading(payload.loading ?? false);
           if (!payload.active) {
             setIsStopping(false);
+            setCallEnding(null);
             setSessionSource(null);
             setSessionBackend(null);
             setSegments((prev) => finalizePartials(prev));
@@ -131,6 +135,18 @@ export function useTranscription() {
         return;
       }
       unlisteners.push(unlistenStatus);
+
+      const unlistenCallEnding = await listen<CallEndingPayload>(
+        EVENT_TRANSCRIPTION_CALL_ENDING,
+        (event) => {
+          setCallEnding(event.payload.active ? event.payload : null);
+        },
+      );
+      if (cancelled) {
+        unlistenCallEnding();
+        return;
+      }
+      unlisteners.push(unlistenCallEnding);
 
       const hideSilenceWhenSound = (source: SilenceSource, rms: number) => {
         if (!rmsIndicatesSound(rms) || heardSound.current.has(source)) return;
@@ -185,6 +201,7 @@ export function useTranscription() {
       dismissedNotices.current.clear();
       heardSound.current.clear();
       setNotices([]);
+      setCallEnding(null);
       setIsLoading(true);
       setSegments([]);
       setSessionSource(source);
@@ -213,6 +230,7 @@ export function useTranscription() {
 
   const stop = useCallback(async (): Promise<string | null> => {
     setIsStopping(true);
+    setCallEnding(null);
     try {
       const exported = await invoke<{ meetingId?: string }>("stop_transcription");
       setIsStopping(false);
@@ -225,6 +243,15 @@ export function useTranscription() {
         addCaptureNotice(prev, dismissedNotices.current, heardSound.current, String(e)),
       );
       throw e;
+    }
+  }, []);
+
+  const cancelAutoStop = useCallback(async () => {
+    setCallEnding(null);
+    try {
+      await invoke("cancel_auto_stop");
+    } catch (e) {
+      console.warn("Failed to cancel auto-stop", e);
     }
   }, []);
 
@@ -242,6 +269,8 @@ export function useTranscription() {
     isActive,
     isLoading,
     isStopping,
+    callEnding,
+    cancelAutoStop,
     error: notices[0]?.message ?? null,
     notices,
     dismissNotice,

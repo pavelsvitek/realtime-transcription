@@ -1,10 +1,10 @@
 /** Google Meet extension speaker-tracking — restyled fake Meet must keep Ada remote. */
 import { describe, expect, it } from "vitest";
-import { detectCall } from "../src/content/call";
-import { createDetector } from "../src/content/detector";
-import { readRoster } from "../src/content/roster";
-import { DEFAULT_SELECTORS } from "../src/content/selectors";
-import { selfIdFromCorrelation } from "../src/content/self";
+import { detectCall } from "../src/content/portals/google-meet/call";
+import { createDetector } from "../src/content/portals/google-meet/detector";
+import { readRoster } from "../src/content/portals/google-meet/roster";
+import { DEFAULT_SELECTORS } from "../src/content/portals/google-meet/selectors";
+import { selfIdFromCorrelation } from "../src/content/portals/google-meet/self";
 import { applyContentEvent, emptyTab, remoteSpeakingNames, selfSpeakingNames } from "../src/sw-state";
 
 const ADA = "spaces/fake/devices/1";

@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — zip the Store-ready dist/ for Chrome Web Store upload. */
+/** Amie for meetings — zip the Store-ready dist/ for Chrome Web Store upload. */
 import { spawnSync } from "node:child_process";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -32,7 +32,7 @@ if (localhostMatches.length > 0) {
   );
 }
 
-const zipName = `amie-for-google-meet-v${version}.zip`;
+const zipName = `amie-for-meetings-v${version}.zip`;
 await mkdir(release, { recursive: true });
 const zipPath = join(release, zipName);
 await rm(zipPath, { force: true });
@@ -57,4 +57,4 @@ if (zip.status !== 0) {
   }
 }
 
-console.log(`Amie for Google Meet Store zip → ${zipPath}`);
+console.log(`Amie for meetings Store zip → ${zipPath}`);

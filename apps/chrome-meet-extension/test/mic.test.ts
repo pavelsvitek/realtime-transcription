@@ -1,6 +1,6 @@
 /** Google Meet extension speaker-tracking — the local user's mic button. */
 import { describe, expect, it } from "vitest";
-import { readMicMuted } from "../src/content/mic";
+import { readMicMuted } from "../src/content/portals/google-meet/mic";
 import { applyContentEvent, emptyTab } from "../src/sw-state";
 import { parseClientMessage } from "../src/protocol";
 

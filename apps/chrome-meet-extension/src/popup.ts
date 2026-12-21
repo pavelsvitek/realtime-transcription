@@ -1,10 +1,13 @@
-/** Google Meet extension speaker-tracking — popup: connected to Amie `meet_bridge`? */
+/** Amie for meetings — popup: connected to Amie `meet_bridge`? */
+
+import { portalLabel, type PortalId } from "./protocol";
 
 type PopupStatus = {
   connected: boolean;
   appVersion: string | null;
   recording: boolean;
   inCallTabs: number;
+  portals?: PortalId[];
   speakingNames: string[];
   selfSpeakingNames: string[];
   lastError: string | null;
@@ -28,7 +31,8 @@ function render(status: PopupStatus | undefined) {
   if (!status?.connected) {
     connection.textContent = "Not connected";
     connection.className = "bad";
-    detail.textContent = status?.lastError ?? "Join a Google Meet call while Amie Dev is running.";
+    detail.textContent =
+      status?.lastError ?? "Join a Google Meet or Cal.com call while Amie is running.";
     speakers.textContent = "";
     selfSpeaking.textContent = "";
     return;
@@ -37,7 +41,9 @@ function render(status: PopupStatus | undefined) {
   connection.className = "ok";
   const version = status.appVersion ? `Amie ${status.appVersion}` : "Amie";
   const recording = status.recording ? "recording" : "not recording";
-  detail.textContent = `${version} · ${recording} · ${status.inCallTabs} in-call tab${status.inCallTabs === 1 ? "" : "s"}`;
+  const portals = (status.portals ?? []).map((portal) => portalLabel(portal));
+  const portalPart = portals.length > 0 ? ` · ${portals.join(", ")}` : "";
+  detail.textContent = `${version} · ${recording}${portalPart} · ${status.inCallTabs} in-call tab${status.inCallTabs === 1 ? "" : "s"}`;
   speakers.textContent = status.speakingNames.length
     ? `Speaking: ${status.speakingNames.join(", ")}`
     : "Nobody remote is speaking.";
@@ -58,7 +64,7 @@ download?.addEventListener("click", async () => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "meet-meter-trace.json";
+  link.download = "amie-meetings-trace.json";
   link.click();
   URL.revokeObjectURL(url);
 });

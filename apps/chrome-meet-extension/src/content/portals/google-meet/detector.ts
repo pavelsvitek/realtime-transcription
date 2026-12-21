@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — pure meter events → speaking participant ids. */
+/** Google Meet portal — pure meter events → speaking participant ids. */
 
 export const IDLE_LEARN_MS = 1500;
 export const CHANGE_WINDOW_MS = 300;

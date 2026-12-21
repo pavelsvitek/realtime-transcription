@@ -1,6 +1,6 @@
 /** Google Meet extension speaker-tracking — detector replays. */
 import { describe, expect, it } from "vitest";
-import { createDetector, HELD_MAX_MS, IDLE_LEARN_MS, type MeterEvent } from "../src/content/detector";
+import { createDetector, HELD_MAX_MS, IDLE_LEARN_MS, type MeterEvent } from "../src/content/portals/google-meet/detector";
 
 function prime(detector: ReturnType<typeof createDetector>, id: string, at = 0, tokens = "idle") {
   detector.onMeter({ participantId: id, meterId: `${id}-tile`, at, tokens });

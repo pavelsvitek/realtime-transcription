@@ -1,7 +1,17 @@
-/** Google Meet extension speaker-tracking — wire protocol v1 with Amie `meet_bridge`. */
+/** Amie for meetings extension — wire protocol v1 with Amie `meet_bridge`. */
 
 export const PROTOCOL_VERSION = 1;
-export const PORT_NAME = "google-meet";
+export const PORT_NAME = "amie-call";
+
+export type PortalId = "google_meet" | "cal_com" | "daily";
+
+/**
+ * Why a tab left a call:
+ * - `ended`: explicit hang-up (Leave button click or portal post-call screen)
+ * - `left`: call UI disappeared for the fallback grace period (`LEAVE_MS`)
+ * - `closed`: tab closed, navigated, reloaded, or content port disconnected
+ */
+export type CallLeaveReason = "ended" | "left" | "closed";
 
 export type Participant = {
   id: string;
@@ -28,6 +38,8 @@ export type ClientMessage =
       tab: string;
       state: "joined" | "left";
       meeting_code?: string;
+      portal?: PortalId;
+      reason?: CallLeaveReason;
       observed_at: number;
     }
   | { type: "roster"; tab: string; participants: Participant[] }
@@ -63,7 +75,14 @@ export type ServerMessage = {
 
 /** Content script → service worker. The worker adds `tab` before `meet_bridge`. */
 export type ContentEvent =
-  | { type: "call"; state: "joined" | "left"; meeting_code: string | null; observed_at: number }
+  | {
+      type: "call";
+      state: "joined" | "left";
+      meeting_code: string | null;
+      portal?: PortalId;
+      reason?: CallLeaveReason;
+      observed_at: number;
+    }
   | { type: "roster"; participants: Participant[] }
   | { type: "speakers"; seq: number; observed_at: number; speaking: string[] }
   | {
@@ -79,6 +98,27 @@ export type ContentEvent =
   | { type: "health"; status: "ok" | "degraded"; reason?: string }
   | { type: "trace-dump"; payload: unknown };
 
+export function isCallLeaveReason(value: unknown): value is CallLeaveReason {
+  return value === "ended" || value === "left" || value === "closed";
+}
+
+export function isPortalId(value: unknown): value is PortalId {
+  return value === "google_meet" || value === "cal_com" || value === "daily";
+}
+
+export function portalLabel(portal: PortalId | string | null | undefined): string {
+  switch (portal) {
+    case "google_meet":
+      return "Google Meet";
+    case "cal_com":
+      return "Cal.com";
+    case "daily":
+      return "Daily";
+    default:
+      return portal || "Browser call";
+  }
+}
+
 export function parseClientMessage(value: unknown): ClientMessage | null {
   if (!isRecord(value) || typeof value.type !== "string") return null;
   switch (value.type) {
@@ -91,6 +131,8 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
     case "call":
       if (value.state !== "joined" && value.state !== "left") return null;
       if (!isString(value.tab) || typeof value.observed_at !== "number") return null;
+      if (value.portal !== undefined && !isString(value.portal)) return null;
+      if (value.reason !== undefined && !isCallLeaveReason(value.reason)) return null;
       return value as ClientMessage;
     case "roster":
       if (!isString(value.tab) || !Array.isArray(value.participants)) return null;

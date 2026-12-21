@@ -135,20 +135,52 @@ export type MeetingApp = "zoom" | "teams" | "slack";
  */
 export type SignatureKind = "identity" | "adHoc" | "unsigned" | "unknown";
 
-/** Google Meet Chrome extension speaker-tracking (`meet_bridge`), not Zoom/Teams. */
+/** Browser extension speaker-tracking & call lifecycle (`meet_bridge`), not Zoom/Teams. */
 export type GoogleMeetExtensionStatus = {
   connected: boolean;
   browsers: string[];
   inCallTabs: number;
+  portals?: string[];
   extensionVersion: string | null;
   health: string;
-  /** Remote Meet names currently speaking. */
+  /** Remote browser call names currently speaking. */
   remoteSpeaking: string[];
   /** Local user speaking (DEV visibility; not stamped as remote transcript labels). */
   selfSpeaking: string[];
-  /** Mic muted in Meet; Amie records silence for it. */
+  /** Mic muted in the browser call; Amie records silence for it. */
   selfMuted: boolean;
 };
+
+export type CallEndingPayload = {
+  active: boolean;
+  portal?: string | null;
+  reason?: string | null;
+  stopInMs?: number | null;
+};
+
+export type AutoStoppedPayload = {
+  meetingId?: string | null;
+  skipAutoSummary: boolean;
+  portal?: string | null;
+  reason: string;
+};
+
+export type ExtensionSettings = {
+  autoStopOnCallEnd: boolean;
+};
+
+export function formatPortalLabel(portal: string | null | undefined): string {
+  switch (portal) {
+    case "google_meet":
+      return "Google Meet";
+    case "cal_com":
+      return "Cal.com";
+    case "daily":
+      return "Daily";
+    default:
+      return portal || "Browser";
+  }
+}
 
 export type SpeakerTagsStatus = {
   trusted: boolean;

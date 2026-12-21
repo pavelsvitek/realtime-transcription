@@ -1,5 +1,5 @@
 {
-  "_about": "Google Meet extension speaker-tracking bridge protocol v1 fixtures (not Zoom/Teams).",
+  "_about": "Amie for meetings speaker-tracking bridge protocol v1 fixtures (multi-portal, backwards-compatible).",
   "hello": {
     "type": "hello",
     "protocol": 1,
@@ -21,11 +21,28 @@
     "meeting_code": "xfc-vvyo-cwt",
     "observed_at": 1792500000123.4
   },
+  "call_joined_cal": {
+    "type": "call",
+    "tab": "b1f:813:4",
+    "state": "joined",
+    "portal": "cal_com",
+    "meeting_code": "scfiKTzPAQHXBWQKq4nqTi",
+    "observed_at": 1792500000500.0
+  },
   "call_left": {
     "type": "call",
     "tab": "b1f:812",
     "state": "left",
     "observed_at": 1792500009999.0
+  },
+  "call_ended_cal": {
+    "type": "call",
+    "tab": "b1f:813:4",
+    "state": "left",
+    "portal": "cal_com",
+    "meeting_code": "scfiKTzPAQHXBWQKq4nqTi",
+    "reason": "ended",
+    "observed_at": 1792500010500.0
   },
   "roster": {
     "type": "roster",

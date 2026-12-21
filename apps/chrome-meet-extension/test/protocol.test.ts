@@ -10,7 +10,9 @@ describe("meet_bridge protocol fixture", () => {
     for (const frame of [
       fixture.hello,
       fixture.call_joined,
+      fixture.call_joined_cal,
       fixture.call_left,
+      fixture.call_ended_cal,
       fixture.roster,
       fixture.speakers,
       fixture.heartbeat,
@@ -21,6 +23,15 @@ describe("meet_bridge protocol fixture", () => {
     }
     expect(parseServerMessage(JSON.stringify(fixture.welcome))?.type).toBe("welcome");
     expect(parseClientMessage({ type: "hello", protocol: 2 })).toBeNull();
+    expect(
+      parseClientMessage({
+        type: "call",
+        tab: "b1f:1",
+        state: "left",
+        reason: "bogus",
+        observed_at: 1,
+      }),
+    ).toBeNull();
   });
 
   it("tries the last good port first and backs off", () => {
