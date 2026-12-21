@@ -56,8 +56,8 @@ export function SpeakersStep({ onNext }: { onNext: () => void }) {
           icon={
             <path d="M19.4 14.5V19a1 1 0 0 1-1 1h-4.2a2.2 2.2 0 1 0-4.4 0H5.6a1 1 0 0 1-1-1v-4.2a2.2 2.2 0 1 1 0-4.4V6a1 1 0 0 1 1-1h4.2a2.2 2.2 0 1 1 4.4 0h4.2a1 1 0 0 1 1 1v4.2a2.2 2.2 0 1 0 0 4.3Z" />
           }
-          title="Google Meet extension"
-          copy="Names remote speakers in Google Meet."
+          title="Amie for meetings extension"
+          copy="Names remote speakers and stops recording when browser calls (Google Meet, Cal.com) end."
           action={
             meetConnected ? (
               <Allowed label="Connected" />

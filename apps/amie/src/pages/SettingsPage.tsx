@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { invoke } from "@tauri-apps/api/core";
-import type { AsrSettings, SummaryProvider, SummarySettings } from "../lib/transcript-types";
+import {
+  formatPortalLabel,
+  type AsrSettings,
+  type ExtensionSettings,
+  type SummaryProvider,
+  type SummarySettings,
+} from "../lib/transcript-types";
 import { ASR_LANGUAGES, asrLanguageLabel } from "../lib/asr-languages";
 import { summaryProviderHasKey } from "../lib/summary-providers";
 import { useSpeakerTagsStatus } from "../hooks/useSpeakerTagsStatus";
@@ -84,6 +90,7 @@ type GoogleMeetExtensionStatus = {
   connected: boolean;
   browsers: string[];
   inCallTabs: number;
+  portals?: string[];
   extensionVersion: string | null;
   health: string;
   remoteSpeaking: string[];
@@ -128,6 +135,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   const [systemAccess, setSystemAccess] = useState<SystemAccessStatus | null>(null);
   const [mcp, setMcp] = useState<McpStatus | null>(null);
   const [telemetryEnabled, setTelemetryEnabledState] = useState<boolean | null>(null);
+  const [autoStopOnCallEnd, setAutoStopOnCallEndState] = useState<boolean | null>(null);
   const [openingPane, setOpeningPane] = useState<string | null>(null);
   const { status: speakerStatus } = useSpeakerTagsStatus();
 
@@ -184,17 +192,35 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [next, summary, telemetry] = await Promise.all([
+      const [next, summary, telemetry, extSettings] = await Promise.all([
         invoke<AsrSettings>("get_asr_settings"),
         invoke<SummarySettings>("get_summary_settings"),
         getTelemetrySettings(),
+        invoke<ExtensionSettings>("get_extension_settings"),
       ]);
       setSettings(next);
       setSummarySettings(summary);
       setTelemetryEnabledState(telemetry.enabled);
+      setAutoStopOnCallEndState(extSettings.autoStopOnCallEnd);
       setError(null);
     } catch (e) {
       setError(String(e));
+    }
+  }, []);
+
+  const toggleAutoStopOnCallEnd = useCallback(async (next: boolean) => {
+    setSaving(true);
+    setStatus(null);
+    setError(null);
+    try {
+      const updated = await invoke<ExtensionSettings>("set_auto_stop_on_call_end", {
+        enabled: next,
+      });
+      setAutoStopOnCallEndState(updated.autoStopOnCallEnd);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSaving(false);
     }
   }, []);
 
@@ -781,10 +807,10 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
                 <div className={S.accessCard}>
                   <div className={S.accessCardMain}>
-                    <h3 className={S.heading}>Google Meet extension</h3>
+                    <h3 className={S.heading}>Amie for meetings extension</h3>
                     <p className={S.copy}>
-                      Names remote speakers in Google Meet from the Amie for Google Meet extension.
-                      Zoom, Teams, and Slack still use Accessibility.
+                      Names remote speakers and automatically stops recording when browser calls
+                      (Google Meet, Cal.com, Daily) end. Zoom, Teams, and Slack still use Accessibility.
                     </p>
                     <div className={S.row}>
                       <span className={S.label}>Status</span>
@@ -794,7 +820,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                     </div>
                     {systemAccess?.googleMeetExtension.connected && (
                       <p className={S.copy}>
-                        {systemAccess.googleMeetExtension.inCallTabs} Meet{" "}
+                        {systemAccess.googleMeetExtension.inCallTabs}{" "}
+                        {extensionPortalsLabel(systemAccess.googleMeetExtension)}{" "}
                         {systemAccess.googleMeetExtension.inCallTabs === 1 ? "tab" : "tabs"} in a call
                         {systemAccess.googleMeetExtension.extensionVersion
                           ? ` · extension ${systemAccess.googleMeetExtension.extensionVersion}`
@@ -812,9 +839,19 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                     )}
                     {systemAccess?.googleMeetExtension.health === "degraded" && (
                       <p className={S.copy}>
-                        Google Meet level meters look different than expected, so speaker names may be missing.
+                        Call audio meters look different than expected, so speaker names may be missing.
                       </p>
                     )}
+                    <label className="mt-1 inline-flex cursor-pointer items-center gap-2 text-[12px] text-text-secondary select-none">
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 cursor-pointer accent-text-secondary"
+                        checked={autoStopOnCallEnd !== false}
+                        disabled={saving || autoStopOnCallEnd === null}
+                        onChange={(e) => void toggleAutoStopOnCallEnd(e.target.checked)}
+                      />
+                      <span>Automatically stop recording when browser call ends</span>
+                    </label>
                   </div>
                 </div>
               </section>
@@ -885,6 +922,11 @@ function meetExtensionLabel(status: GoogleMeetExtensionStatus | undefined): stri
   if (!status.connected) return "Not detected";
   const browsers = status.browsers.map(browserLabel).filter(Boolean);
   return browsers.length > 0 ? `Connected (${browsers.join(", ")})` : "Connected";
+}
+
+function extensionPortalsLabel(status: GoogleMeetExtensionStatus): string {
+  const portals = (status.portals ?? []).map(formatPortalLabel).filter(Boolean);
+  return portals.length > 0 ? portals.join(", ") : "browser";
 }
 
 function meetSpeakingLabel(status: GoogleMeetExtensionStatus): string {

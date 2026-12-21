@@ -81,6 +81,31 @@ pub struct TranscriptExport {
     pub meeting_id: Option<String>,
 }
 
+/// Emitted when a browser call ends and Amie arms or cancels its auto-stop grace countdown.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallEndingPayload {
+    pub active: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portal: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_in_ms: Option<u64>,
+}
+
+/// Emitted after the backend automatically stops recording at the end of a browser call.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoStoppedPayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
+    pub skip_auto_summary: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portal: Option<String>,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone)]
 pub enum TranscriptEvent {
     Partial(TranscriptPartial),
@@ -103,6 +128,10 @@ pub mod event_names {
     pub const DEVICE: &str = "transcription/device";
     /// The device list or a system default changed.
     pub const DEVICES_CHANGED: &str = "transcription/devices_changed";
+    /// Browser call ended and auto-stop countdown started or cancelled.
+    pub const CALL_ENDING: &str = "transcription/call_ending";
+    /// Backend automatically stopped recording after browser call ended.
+    pub const AUTO_STOPPED: &str = "transcription/auto_stopped";
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
-/** Google Meet extension speaker-tracking — MutationObserver from Meet level meters into the detector. */
+/** Google Meet portal — MutationObserver from Meet level meters into the detector. */
 
 import { isDiscoveryCandidate, type ClassFlip } from "./discovery";
-import { observedAt } from "./time";
+import { observedAt } from "../../time";
 import type { Selectors } from "./selectors";
 
 export type MeterHit = {

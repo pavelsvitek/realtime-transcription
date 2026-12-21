@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — service worker, one WebSocket to Amie `meet_bridge`. */
+/** Amie for meetings — service worker, one WebSocket to Amie `meet_bridge`. */
 
 import { detectBrowser } from "./browser";
 import {
@@ -7,36 +7,45 @@ import {
   parseServerMessage,
   type ClientMessage,
   type ContentEvent,
+  type PortalId,
   type SelectorOverride,
 } from "./protocol";
 import {
+  activePortals,
   applyContentEvent,
   createPendingQueue,
   emptyTab,
+  frameStorageKey,
   hasInCallTab,
   remoteSpeakingNames,
   selfSpeakingNames,
+  wireTabKey,
   type TabModel,
 } from "./sw-state";
 import { backoffDelay, nextPort } from "./transport";
+
+/** Brief delay before closing the WebSocket so an outgoing `call: left` frame flushes first. */
+const SOCKET_CLOSE_FLUSH_MS = 200;
 
 type PopupStatus = {
   connected: boolean;
   appVersion: string | null;
   recording: boolean;
   inCallTabs: number;
+  portals: PortalId[];
   speakingNames: string[];
   selfSpeakingNames: string[];
   lastError: string | null;
   port: number | null;
 };
 
-const tabs = new Map<number, { tabKey: string; model: TabModel; port: chrome.runtime.Port }>();
+const tabs = new Map<string, { tabKey: string; model: TabModel; port: chrome.runtime.Port }>();
 let attachSerial = 0;
-const tabAttach = new Map<number, number>();
+const tabAttach = new Map<string, number>();
 let instanceIdPromise: Promise<string> | null = null;
 let socket: WebSocket | null = null;
 let pending: WebSocket | null = null;
+let stopSocketTimer: ReturnType<typeof setTimeout> | null = null;
 let connecting = false;
 let generation = 0;
 let connected = false;
@@ -58,7 +67,8 @@ chrome.runtime.onConnect.addListener((port) => {
     port.disconnect();
     return;
   }
-  void attachTab(port, tabId);
+  const frameId = port.sender?.frameId ?? 0;
+  void attachTab(port, tabId, frameId);
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -84,12 +94,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return undefined;
 });
 
-function attachTab(port: chrome.runtime.Port, tabId: number) {
+function attachTab(port: chrome.runtime.Port, tabId: number, frameId: number) {
+  const storageKey = frameStorageKey(tabId, frameId);
   const queue = createPendingQueue<unknown>();
   let entry: { tabKey: string; model: TabModel; port: chrome.runtime.Port } | null = null;
   let closed = false;
-  const generation = ++attachSerial;
-  tabAttach.set(tabId, generation);
+  const attachGen = ++attachSerial;
+  tabAttach.set(storageKey, attachGen);
 
   // Register before any await. Chrome drops port messages that arrive with no listener,
   // and the content script posts call + roster in the same turn as connect().
@@ -98,26 +109,29 @@ function attachTab(port: chrome.runtime.Port, tabId: number) {
   });
   port.onDisconnect.addListener(() => {
     closed = true;
-    const current = tabs.get(tabId);
+    const current = tabs.get(storageKey);
     if (!current || current.port !== port) return;
-    tabs.delete(tabId);
+    tabs.delete(storageKey);
     if (entry?.model.joined && socket && connected) {
       send({
         type: "call",
         tab: entry.tabKey,
         state: "left",
+        meeting_code: entry.model.meetingCode ?? undefined,
+        portal: entry.model.portal ?? undefined,
+        reason: "closed",
         observed_at: Date.now(),
       });
     }
-    if (!hasInCallTab(models())) stopSocket();
+    if (!hasInCallTab(models())) scheduleStopSocket();
   });
 
   void (async () => {
     const instanceId = await getInstanceId();
-    if (closed || tabAttach.get(tabId) !== generation) return;
-    const tabKey = `${instanceId}:${tabId}`;
+    if (closed || tabAttach.get(storageKey) !== attachGen) return;
+    const tabKey = wireTabKey(instanceId, tabId, frameId);
     entry = { tabKey, model: emptyTab(tabKey), port };
-    tabs.set(tabId, entry);
+    tabs.set(storageKey, entry);
     if (traceEnabled) port.postMessage({ type: "trace", enabled: true });
     queue.open(handleContentMessage);
   })();
@@ -128,23 +142,26 @@ function attachTab(port: chrome.runtime.Port, tabId: number) {
       latestTrace = message.payload;
       return;
     }
+    const previous = entry.model;
     entry.model = applyContentEvent(entry.model, message);
-    forward(entry.model.tabKey, message);
+    forward(entry.model.tabKey, previous, message);
     ensureSocket();
   }
 }
 
-function forward(tabKey: string, event: ContentEvent) {
+function forward(tabKey: string, previous: TabModel, event: ContentEvent) {
   if (event.type === "trace-dump") return;
   if (event.type === "call") {
     send({
       type: "call",
       tab: tabKey,
       state: event.state,
-      meeting_code: event.meeting_code ?? undefined,
+      meeting_code: event.meeting_code ?? previous.meetingCode ?? undefined,
+      portal: event.portal ?? previous.portal ?? undefined,
+      reason: event.reason,
       observed_at: event.observed_at,
     });
-    if (event.state === "left" && !hasInCallTab(models())) stopSocket();
+    if (event.state === "left" && !hasInCallTab(models())) scheduleStopSocket();
     return;
   }
   if (event.type === "roster") {
@@ -183,6 +200,7 @@ function forward(tabKey: string, event: ContentEvent) {
 
 function ensureSocket() {
   if (!hasInCallTab(models())) return;
+  cancelScheduledStopSocket();
   if (socket || connecting) return;
   const gen = generation;
   connecting = true;
@@ -217,11 +235,11 @@ function openSocket(port: number, gen: number): Promise<void> {
     pending = ws;
     let opened = false;
     let settled = false;
-    let timer = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       if (pending === ws) pending = null;
       if (error) reject(error);
       else resolve();
@@ -237,7 +255,7 @@ function openSocket(port: number, gen: number): Promise<void> {
         return;
       }
       opened = true;
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       void sendHello(ws);
     });
     ws.addEventListener("message", (event) => {
@@ -290,7 +308,8 @@ function replay(ws: WebSocket) {
         type: "call",
         tab: tab.tabKey,
         state: "joined",
-        meeting_code: tab.meetingCode,
+        meeting_code: tab.meetingCode ?? undefined,
+        portal: tab.portal ?? undefined,
         observed_at: tab.observedAt || Date.now(),
       }),
     );
@@ -311,7 +330,11 @@ function replay(ws: WebSocket) {
 }
 
 function pushSelectors(selectors: SelectorOverride) {
-  for (const tab of tabs.values()) tab.port.postMessage({ type: "selectors", selectors });
+  for (const tab of tabs.values()) {
+    if (tab.model.portal == null || tab.model.portal === "google_meet") {
+      tab.port.postMessage({ type: "selectors", selectors });
+    }
+  }
 }
 
 function send(message: ClientMessage) {
@@ -319,7 +342,23 @@ function send(message: ClientMessage) {
   socket.send(JSON.stringify(message));
 }
 
+function scheduleStopSocket() {
+  cancelScheduledStopSocket();
+  stopSocketTimer = setTimeout(() => {
+    stopSocketTimer = null;
+    if (!hasInCallTab(models())) stopSocket();
+  }, SOCKET_CLOSE_FLUSH_MS);
+}
+
+function cancelScheduledStopSocket() {
+  if (stopSocketTimer != null) {
+    clearTimeout(stopSocketTimer);
+    stopSocketTimer = null;
+  }
+}
+
 function stopSocket() {
+  cancelScheduledStopSocket();
   generation += 1;
   connecting = false;
   connected = false;
@@ -338,6 +377,7 @@ function status(): PopupStatus {
     appVersion,
     recording,
     inCallTabs: modelsNow.filter((tab) => tab.joined).length,
+    portals: activePortals(modelsNow),
     speakingNames: remoteSpeakingNames(modelsNow),
     selfSpeakingNames: selfSpeakingNames(modelsNow),
     lastError,

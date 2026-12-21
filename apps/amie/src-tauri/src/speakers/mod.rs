@@ -17,7 +17,7 @@ mod zoom;
 pub use app_mute::AppMute;
 pub use identity::app_identity;
 pub use label::speaker_for_segment;
-pub use meet_bridge::{GoogleMeetExtensionStatus, MeetBridge};
+pub use meet_bridge::{AutoStopEvent, ExtensionSettings, GoogleMeetExtensionStatus, MeetBridge};
 pub use meeting::{read_meeting, running_meeting_app, MeetingApp, MeetingRead};
 pub use permission::{
     is_main_thread, is_trusted, microphone_authorization, open_microphone_settings,

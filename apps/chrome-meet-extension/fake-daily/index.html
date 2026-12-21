@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Daily | You're in a call (Fake Cal.com Video)</title>
+    <style>
+      body {
+        margin: 0;
+        font: 14px/1.4 system-ui, sans-serif;
+        background: #14171c;
+        color: #f3f4f6;
+      }
+      .dev-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 14px;
+        background: #1f242d;
+        border-bottom: 1px solid #303744;
+      }
+      .dev-strip button {
+        padding: 6px 10px;
+        border: 1px solid #4b5563;
+        border-radius: 6px;
+        background: #2b3240;
+        color: #f3f4f6;
+        cursor: pointer;
+      }
+      .dev-strip button.active {
+        background: #0a7a45;
+        border-color: #16a34a;
+      }
+      .dev-strip button.danger {
+        background: #991b1b;
+        border-color: #ef4444;
+      }
+      .call {
+        padding: 16px;
+      }
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .speaker {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 12px;
+      }
+      .grid .tiles {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(180px, 1fr));
+        gap: 12px;
+      }
+      .tile {
+        position: relative;
+        min-height: 140px;
+        border-radius: 10px;
+        background: #1f2937;
+        overflow: hidden;
+        padding: 12px;
+        box-sizing: border-box;
+      }
+      .tile .content {
+        position: relative;
+        height: 100%;
+        min-height: 116px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+      .tile .activeBorder {
+        position: absolute;
+        inset: -12px;
+        border: 3px solid #eab308;
+        border-radius: 10px;
+        pointer-events: none;
+      }
+      .tile-info .info {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(0, 0, 0, 0.55);
+        padding: 4px 8px;
+        border-radius: 6px;
+      }
+      .mic {
+        display: inline-flex;
+        align-items: flex-end;
+        width: 12px;
+        height: 16px;
+        background: #374151;
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .mic.muted {
+        background: #7f1d1d;
+      }
+      .mic .volume {
+        width: 100%;
+        height: 100%;
+        background: #22c55e;
+        transform-origin: bottom;
+      }
+      .noVideo {
+        margin: auto;
+        text-align: center;
+      }
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .tray {
+        margin-top: 16px;
+        display: flex;
+        gap: 10px;
+      }
+      .post-call {
+        padding: 40px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="dev-strip">
+      <strong>Fake Cal.com / Daily</strong>
+      <button id="toggle-faiz" type="button">Faiz talks</button>
+      <button id="toggle-ada" type="button">Ada talks</button>
+      <button id="toggle-self" type="button">Pavel talks</button>
+      <button id="toggle-mute" type="button">Mute self</button>
+      <button id="toggle-layout" type="button">Switch to Grid</button>
+      <button id="leave-call" class="danger" type="button">Leave</button>
+    </div>
+
+    <div id="__next">
+      <div>
+        <div class="call">
+          <div class="topbar">
+            <p>3 people in call</p>
+            <div>
+              <button id="view-switch-speaker" role="radio" aria-checked="true" type="button">Speaker</button>
+              <button id="view-switch-grid" role="radio" aria-checked="false" type="button">Grid</button>
+            </div>
+          </div>
+          <div class="main"></div>
+          <div class="tray">
+            <button id="tray-mic" type="button" aria-label="Mute microphone">Mute</button>
+            <button id="tray-leave" type="button" aria-label="Leave">Leave</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const FAIZ = "5b73e7a0-7e94-4862-b1e6-e02f6fa0e7c8";
+      const ADA = "9f10c3e2-1a2b-4c5d-9e8f-112233445566";
+      const PAVEL = "b85628cc-6792-4f0c-84f7-75b380886f64";
+
+      const state = {
+        layout: "speaker",
+        activeSpeaker: FAIZ,
+        speaking: { [FAIZ]: false, [ADA]: false, [PAVEL]: false },
+        selfMuted: false,
+        left: false,
+      };
+
+      const main = document.querySelector(".main");
+      const root = document.querySelector("#__next > div");
+
+      function tileMarkup(id, name, opts = {}) {
+        const local = Boolean(opts.local);
+        const muted = local && state.selfMuted;
+        const active = state.speaking[id];
+        const level = muted ? 0 : active ? 0.14 : 0.0002;
+        return `
+          <div id="${id}" class="jsx-fake tile contain ${local ? "local" : ""}">
+            <div class="jsx-fake content">
+              <video autoplay playsinline data-local="${local ? "true" : "false"}" data-session-id="${id}"></video>
+              <div class="jsx-fake tile-info">
+                <div class="jsx-fake info">
+                  <div class="jsx-fake mic ${muted ? "muted" : ""}">
+                    <div class="jsx-fake volume" style="transform: scaleY(${level});"></div>
+                  </div>
+                  <div class="jsx-fake name white truncate">${name}${local ? " (You)" : ""}</div>
+                </div>
+              </div>
+              ${active ? '<div role="presentation" class="jsx-fake activeBorder"></div>' : ""}
+            </div>
+          </div>
+        `;
+      }
+
+      function render() {
+        if (state.left) {
+          root.innerHTML = `
+            <div class="post-call">
+              <h2>You've left the call</h2>
+              <button id="rejoin" type="button">Rejoin</button>
+            </div>
+          `;
+          document.querySelector("#rejoin")?.addEventListener("click", () => location.reload());
+          return;
+        }
+        if (state.layout === "speaker") {
+          const activeName = state.activeSpeaker === ADA ? "Ada Lovelace" : "Faiz Sayyad";
+          main.innerHTML = `
+            <div class="speaker">
+              <div class="active">
+                ${tileMarkup(state.activeSpeaker, activeName)}
+              </div>
+              <div class="sidebar">
+                <div class="fixed">
+                  ${tileMarkup(PAVEL, "Pavel Svitek", { local: true })}
+                </div>
+                <div class="participants">
+                  <div class="row" data-index="0">${tileMarkup(FAIZ, "Faiz Sayyad")}</div>
+                  <div class="row" data-index="1">${tileMarkup(ADA, "Ada Lovelace")}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          main.innerHTML = `
+            <div class="grid">
+              <div class="tiles">
+                ${tileMarkup(FAIZ, "Faiz Sayyad")}
+                ${tileMarkup(ADA, "Ada Lovelace")}
+                ${tileMarkup(PAVEL, "Pavel Svitek", { local: true })}
+              </div>
+            </div>
+          `;
+        }
+        const trayMic = document.querySelector("#tray-mic");
+        if (trayMic) {
+          trayMic.textContent = state.selfMuted ? "Unmute" : "Mute";
+          trayMic.setAttribute("aria-label", state.selfMuted ? "Unmute microphone" : "Mute microphone");
+        }
+      }
+
+      function pulseVolumes() {
+        if (state.left) return;
+        for (const id of [FAIZ, ADA, PAVEL]) {
+          const muted = id === PAVEL && state.selfMuted;
+          const talking = !muted && state.speaking[id];
+          const level = muted ? 0 : talking ? 0.08 + Math.random() * 0.14 : 0.0002;
+          document.querySelectorAll(`div.tile[id="${id}"] div.volume`).forEach((el) => {
+            el.style.transform = `scaleY(${level.toFixed(5)})`;
+          });
+        }
+      }
+
+      function toggleSpeaker(id, btn) {
+        state.speaking[id] = !state.speaking[id];
+        if (state.speaking[id] && id !== PAVEL) state.activeSpeaker = id;
+        btn.classList.toggle("active", state.speaking[id]);
+        render();
+      }
+
+      document.querySelector("#toggle-faiz").addEventListener("click", (e) => toggleSpeaker(FAIZ, e.currentTarget));
+      document.querySelector("#toggle-ada").addEventListener("click", (e) => toggleSpeaker(ADA, e.currentTarget));
+      document.querySelector("#toggle-self").addEventListener("click", (e) => toggleSpeaker(PAVEL, e.currentTarget));
+      document.querySelector("#toggle-mute").addEventListener("click", (e) => {
+        state.selfMuted = !state.selfMuted;
+        e.currentTarget.classList.toggle("active", state.selfMuted);
+        render();
+      });
+      document.querySelector("#toggle-layout").addEventListener("click", (e) => {
+        state.layout = state.layout === "speaker" ? "grid" : "speaker";
+        e.currentTarget.textContent = state.layout === "speaker" ? "Switch to Grid" : "Switch to Speaker";
+        render();
+      });
+      document.querySelector("#tray-mic").addEventListener("click", () => {
+        state.selfMuted = !state.selfMuted;
+        render();
+      });
+      const leave = () => {
+        state.left = true;
+        render();
+      };
+      document.querySelector("#leave-call").addEventListener("click", leave);
+      document.querySelector("#tray-leave").addEventListener("click", leave);
+
+      render();
+      window.setInterval(pulseVolumes, 120);
+    </script>
+  </body>
+</html>

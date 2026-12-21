@@ -383,3 +383,54 @@ D1 rejected an extension because it "requires installing something in the browse
 | Local Network Access or Brave blocks localhost from the extension | Low-medium | Phase 0; Native Messaging is the fallback transport |
 | Web Store review delays a fix | Medium | Selector overrides ship with Amie, not the extension |
 | A wrong label when a remote attendee is also the user on a second device | Low (dev setups) | Self-name removal across tabs (5.4) |
+
+---
+
+## 12. Multi-portal expansion & automatic call-end stopping (implemented)
+
+The extension (branded **Amie for meetings**, still living in `apps/chrome-meet-extension` and talking to `speakers::meet_bridge`) now uses a pluggable portal-adapter architecture so Google Meet, Cal.com Video (Daily.co Prebuilt), and future web meeting portals share one transport, service worker, and protocol v1 bridge.
+
+### 12.1 Portal-adapter split
+
+- **Shared content runtime (`src/content/runtime.ts`)**: owns the `chrome.runtime.Port` (`amie-call`), 1s heartbeats, `seq` ordering, `LEAVE_MS` (5s) fallback grace, fast-path explicit call-end emission, `pagehide` handling, and anonymized meter tracing.
+- **Portal registry (`src/content/portals/registry.ts`)**: resolves the matching `CallPortal` adapter from `location` + `isTopFrame`. Unmatched frames exit without attaching observers or opening ports.
+- **Manifest scoping (`scripts/portals-manifest.mjs`)**: generates separate `content_scripts` entries per portal so `all_frames: true` is granted **only** to iframe-hosted portals (`https://*.daily.co/*`) and never to top-frame portals (`https://meet.google.com/*`).
+- **Multi-frame service worker (`src/sw.ts`, `src/sw-state.ts`)**: keys connected ports by `${tabId}:${frameId}` and emits `tabKey = <instanceId>:<tabId>:<frameId>` for subframes so reloading a cross-origin call iframe inside the same tab cannot collide with the parent tab.
+
+### 12.2 Cal.com Video / Daily.co Prebuilt DOM (measured on `app.cal.com/video/...`)
+
+Cal.com Video mounts a full-viewport cross-origin Daily.co Prebuilt iframe (`https://meetco.daily.co/<roomId>?t=<JWT>&...&embHref=https%3A%2F%2Fapp.cal.com%2Fvideo%2F<slug>`). Because `app.cal.com` cannot pierce the cross-origin iframe, the content script runs inside `https://*.daily.co/*` with `all_frames: true` and infers `portal: "cal_com"` + room code from `embHref` (or `meetco.daily.co`), falling back to `portal: "daily"` for standalone Daily rooms.
+
+| Signal | Daily.co Prebuilt DOM hook | Notes |
+| --- | --- | --- |
+| In-call vs lobby | `div.call` with `div.tile[id]` (vs `div.haircheck`) | Haircheck lobby stays disconnected. |
+| Participant ID | `div.tile[id]` (UUID; mirrored on `video[data-session-id]`) | Speaker view (`div.speaker`) duplicates the featured speaker tile in `div.active` and `div.sidebar > div.participants`; roster deduplicates by `id`. |
+| Display name | `div.tile-info > div.info > div.name` | Falls back to `div.content > div.noVideo > strong` (camera off) and open People sidebar (`div.participant-row` → `p.robots-display-name` + `button[id$="-actions-btn"]`). |
+| Self detection | `div.tile.local`, `video[data-local="true"]`, or `(You)` suffix | Explicit DOM markers; no toolbar correlation needed. |
+| Speaking (primary) | `div.tile[id] div.mic div.volume` inline `style="transform: scaleY(<level>)"` | Observed `0` (muted), `~0.0002–0.0003` (quiet), `0.08–0.18+` (speaking). Threshold `VOLUME_THRESHOLD = 0.02`, hangover `500ms`, held cap `1500ms`. Supports overlapping remote speakers and avoids sticky borders. |
+| Speaking (fallback) | `div.tile[id] div.activeBorder` | Used only when `hasVolumeMeters === false` (zero `.volume` elements present) so a sticky gold border cannot override silent `.volume` readings. |
+| Self mic mute | `div.tile.local div.mic.muted` | Falls back to tray `Mute`/`Unmute` button when self-view is hidden (ignoring `"No mic"` / device picker). |
+| Explicit leave | Click on `Leave` button or transition to post-call screen | Records `explicitLeaveAt` so an immediate Cal.com iframe teardown (`pagehide`) still reports `reason: "ended"` instead of `"closed"`. |
+
+### 12.3 Protocol v1 additive fields & automatic call-end stopping
+
+Protocol version stays at **`1`** for full backwards compatibility with already-installed Amie builds:
+- `ClientMessage::Call` adds optional `portal?: string` (`"google_meet" | "cal_com" | "daily"`) and `reason?: "ended" | "left" | "closed"`.
+- `registry.rs` namespaces meeting-code grouping by `{portal}:{meeting_code}` so identical room slugs on different portals never merge, and exposes `portals: Vec<String>` on `GoogleMeetExtensionStatus`.
+- **Service-worker flush fix**: `sw.ts` delays `stopSocket()` by `200ms` after sending `call: left` (cancelled if another tab joins) so TCP teardown does not race with or drop the leave frame.
+- **Amie auto-stop state machine (`speakers/meet_bridge/auto_stop.rs`)**:
+  - Arms **only** when a recording is active, `saw_browser_call == true` for that session, active browser call tabs drop to `0` (via `CallState::Left`, disconnect, or 1s stale-heartbeat sweep), no native desktop meeting app (`Zoom`/`Teams`/`Slack`) is running, and `auto_stop_on_call_end` (persisted in `extension_settings.json`, default `true`) is enabled.
+  - **Grace windows**: `3s` for explicit hang-ups (`ended` / `left`) so trailing words finish transcribing; `10s` for `closed` / disconnect / stale heartbeat so `Cmd+R` refreshes or MV3 worker restarts do not falsely stop recording. Any new `CallState::Joined` / heartbeat immediately cancels the timer.
+  - **Backend-owned stop + frontend sync**: Rust emits `transcription/call_ending` (UI flushes unsaved context notes and shows a countdown notice with **Keep recording** → `cancel_auto_stop`), then executes the shared `finish_transcription_session(..., "call_ended", portal)` helper via `spawn_blocking` (works even when the macOS window is backgrounded/minimized) and emits `transcription/auto_stopped` so `TranscribePage` finalizes the meeting title and navigates to the finished meeting.
+
+### 12.4 Multi-portal & Daily/Cal.com risks to watch
+
+| Risk | Likelihood | Mitigation / how to iterate |
+| --- | --- | --- |
+| Daily `.volume` `scaleY` threshold (`0.02`) misses quiet mics or triggers on background noise | Medium | Download an anonymized trace from the popup (`amie-meetings-trace.json` records `scaleY(...)` samples) and tune `VOLUME_THRESHOLD` / `DAILY_HANGOVER_MS` in `src/content/portals/daily/detector.ts`. |
+| Daily removes or renames `.volume` or `.activeBorder` in a future Prebuilt deploy | Low-medium | `.activeBorder` acts as an automatic fallback when `.volume` disappears; all selectors avoid Next.js `jsx-*` styled-jsx hashes. |
+| Daily tray mic button label differs when self-view is hidden with a real macOS mic attached | Medium | Primary check reads `div.tile.local div.mic.muted`; tray fallback fails open (`null`) so unknown markup never silences the user. Confirm exact tray `aria-label` in Brave DevTools on macOS if hiding self-view. |
+| Backgrounded Cal.com / Daily tab throttles `.volume` `style` mutations | Medium | Same Chromium throttling caveat as Meet; if observed, test whether `.activeBorder` still mutates in hidden tabs or document keeping the call window visible / PiP. |
+| Cal.com moves Daily rooms to a custom domain outside `*.daily.co` | Low | Add the new host pattern to `scripts/portals-manifest.mjs` and `src/content/portals/daily/call.ts`. |
+| False auto-stop during a slow network reconnect (>10s) | Low | Users can click **Keep recording** during the countdown or disable auto-stop globally in Settings; `DISCONNECT_GRACE_MS` (10s) is a single constant in `auto_stop.rs`. |
+

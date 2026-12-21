@@ -1,6 +1,6 @@
-/** Google Meet extension speaker-tracking — participant id → display name and self. */
+/** Google Meet portal — participant id → display name and self. */
 
-import type { Participant } from "../protocol";
+import type { Participant } from "../../../protocol";
 import type { Selectors } from "./selectors";
 import { hasSelfTileControl, looksLikeYou, stripYou } from "./self";
 

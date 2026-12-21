@@ -86,8 +86,98 @@ pub fn run() {
             meet_bridge,
         ))
         .setup(move |app| {
+            use std::sync::Arc;
+            use std::time::Duration;
+            use tauri::{Emitter, Manager};
+
             telemetry_for_setup.track("app_opened", None);
             telemetry_for_setup.spawn_background_flusher();
+
+            let auto_stop_app = app.handle().clone();
+            meet_bridge_for_setup.set_auto_stop_handler(Arc::new(move |event| match event {
+                speakers::AutoStopEvent::CallEnding {
+                    portal,
+                    reason,
+                    stop_in_ms,
+                } => {
+                    let _ = auto_stop_app.emit(
+                        ipc::transcript::event_names::CALL_ENDING,
+                        ipc::transcript::CallEndingPayload {
+                            active: true,
+                            portal,
+                            reason: Some(reason.as_str().to_string()),
+                            stop_in_ms: Some(stop_in_ms),
+                        },
+                    );
+                }
+                speakers::AutoStopEvent::CallEndingCancelled => {
+                    let _ = auto_stop_app.emit(
+                        ipc::transcript::event_names::CALL_ENDING,
+                        ipc::transcript::CallEndingPayload {
+                            active: false,
+                            portal: None,
+                            reason: None,
+                            stop_in_ms: None,
+                        },
+                    );
+                }
+                speakers::AutoStopEvent::StopNow { portal, reason } => {
+                    let app_handle = auto_stop_app.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let _ = app_handle.emit(
+                            ipc::transcript::event_names::CALL_ENDING,
+                            ipc::transcript::CallEndingPayload {
+                                active: false,
+                                portal: None,
+                                reason: None,
+                                stop_in_ms: None,
+                            },
+                        );
+                        let state = app_handle.state::<TranscriptionHandle>();
+                        let telemetry = app_handle.state::<TelemetryService>();
+                        match commands::transcription::finish_transcription_session(
+                            &app_handle,
+                            &state.service,
+                            &telemetry,
+                            "call_ended",
+                            portal.as_deref(),
+                        ) {
+                            Ok(export) => {
+                                let skip_auto_summary = export
+                                    .meeting_id
+                                    .as_deref()
+                                    .map(|id| state.service.skips_automatic_summary(id))
+                                    .unwrap_or(false);
+                                let _ = app_handle.emit(
+                                    ipc::transcript::event_names::AUTO_STOPPED,
+                                    ipc::transcript::AutoStoppedPayload {
+                                        meeting_id: export.meeting_id,
+                                        skip_auto_summary,
+                                        portal,
+                                        reason: reason.as_str().to_string(),
+                                    },
+                                );
+                            }
+                            Err(error) => {
+                                tracing::error!(
+                                    %error,
+                                    "Failed to auto-stop transcription when browser call ended"
+                                );
+                            }
+                        }
+                    });
+                }
+            }));
+
+            let stale_bridge = meet_bridge_for_setup.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_secs(1));
+                loop {
+                    tick.tick().await;
+                    stale_bridge.check_stale_call();
+                }
+            });
+
             meet_bridge_for_setup.start_listening();
             #[cfg(desktop)]
             {
@@ -107,7 +197,6 @@ pub fn run() {
             }
 
             if std::env::var_os("GENERATE_ALL_MEETING_SUMMARIES").is_some() {
-                use tauri::Manager;
                 let summaries = app.state::<SummaryService>().inner().clone();
                 match summaries.start_all_finished(llm::emitter_from_app(app.handle().clone())) {
                     Ok(result) => tracing::info!(
@@ -150,6 +239,9 @@ pub fn run() {
             commands::meetings::clear_gemini_api_key,
             commands::meetings::delete_meeting,
             commands::speakers::get_speaker_tags_status,
+            commands::speakers::get_extension_settings,
+            commands::speakers::set_auto_stop_on_call_end,
+            commands::speakers::cancel_auto_stop,
             commands::speakers::request_accessibility_permission,
             commands::system_access::get_system_access_status,
             commands::system_access::open_system_access_settings,

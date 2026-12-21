@@ -7,6 +7,8 @@ export const EVENT_TRANSCRIPTION_SYSTEM_LEVEL = "transcription/system_level";
 export const EVENT_TRANSCRIPTION_DEVICE = "transcription/device";
 /** The device list or a system default changed. */
 export const EVENT_TRANSCRIPTION_DEVICES_CHANGED = "transcription/devices_changed";
+export const EVENT_TRANSCRIPTION_CALL_ENDING = "transcription/call_ending";
+export const EVENT_TRANSCRIPTION_AUTO_STOPPED = "transcription/auto_stopped";
 export const EVENT_SUMMARY_DELTA = "summary/delta";
 export const EVENT_SUMMARY_STATUS = "summary/status";
 /** Native Amie menu → Check for Updates… */

@@ -1,5 +1,5 @@
-//! Google Meet extension speaker-tracking bridge (`meet_bridge`).
-//! Wire protocol v1 shared with Amie for Google Meet (`apps/chrome-meet-extension`).
+//! Browser extension speaker-tracking & call-lifecycle bridge (`meet_bridge`).
+//! Wire protocol v1 shared with Amie for meetings (`apps/chrome-meet-extension`).
 
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +22,12 @@ pub enum ClientMessage {
         state: CallState,
         #[serde(default)]
         meeting_code: Option<String>,
+        /// Call portal identifier (e.g. `"google_meet"`, `"cal_com"`, `"daily"`). Absent on older extensions.
+        #[serde(default)]
+        portal: Option<String>,
+        /// Why the tab left the call (`"ended"`, `"left"`, `"closed"`). Absent on older extensions.
+        #[serde(default)]
+        reason: Option<CallLeaveReason>,
         observed_at: f64,
     },
     Roster {
@@ -65,6 +71,24 @@ pub enum ClientMessage {
 pub enum CallState {
     Joined,
     Left,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CallLeaveReason {
+    Ended,
+    Left,
+    Closed,
+}
+
+impl CallLeaveReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ended => "ended",
+            Self::Left => "left",
+            Self::Closed => "closed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -154,7 +178,9 @@ mod tests {
         for key in [
             "hello",
             "call_joined",
+            "call_joined_cal",
             "call_left",
+            "call_ended_cal",
             "roster",
             "speakers",
             "heartbeat",
@@ -167,6 +193,27 @@ mod tests {
                 assert!(matches!(message, ClientMessage::Hello { protocol: 1, .. }));
             }
         }
+        let cal_joined: ClientMessage =
+            serde_json::from_value(fixture["call_joined_cal"].clone()).unwrap();
+        assert!(matches!(
+            cal_joined,
+            ClientMessage::Call {
+                state: CallState::Joined,
+                portal: Some(ref portal),
+                ..
+            } if portal == "cal_com"
+        ));
+        let cal_ended: ClientMessage =
+            serde_json::from_value(fixture["call_ended_cal"].clone()).unwrap();
+        assert!(matches!(
+            cal_ended,
+            ClientMessage::Call {
+                state: CallState::Left,
+                portal: Some(ref portal),
+                reason: Some(CallLeaveReason::Ended),
+                ..
+            } if portal == "cal_com"
+        ));
         let mic: ClientMessage = serde_json::from_value(fixture["mic"].clone()).unwrap();
         assert!(matches!(mic, ClientMessage::Mic { muted: true, .. }));
         let heartbeat: ClientMessage =

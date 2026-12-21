@@ -53,6 +53,30 @@ pub async fn start_transcription(
     Ok(())
 }
 
+pub fn finish_transcription_session(
+    app: &AppHandle,
+    service: &crate::transcription::TranscriptionService,
+    telemetry: &TelemetryService,
+    ended_by: &str,
+    portal: Option<&str>,
+) -> Result<TranscriptExport, String> {
+    let export = service.stop(Some(app)).map_err(|e| e.to_user_message())?;
+
+    let duration_sec = telemetry.take_meeting_duration_sec();
+    let mut props = serde_json::Map::new();
+    props.insert("source".into(), json!(export.source));
+    props.insert("word_count".into(), json!(export.word_count));
+    props.insert("duration_sec".into(), json!(duration_sec));
+    props.insert("ended_by".into(), json!(ended_by));
+    if let Some(portal) = portal {
+        props.insert("portal".into(), json!(portal));
+    }
+    telemetry.track("meeting_ended", Some(serde_json::Value::Object(props)));
+    telemetry.spawn_flush();
+
+    Ok(export)
+}
+
 #[tauri::command]
 pub async fn stop_transcription(
     app: AppHandle,
@@ -60,23 +84,7 @@ pub async fn stop_transcription(
     telemetry: State<'_, TelemetryService>,
 ) -> Result<TranscriptExport, String> {
     tracing::info!("stop_transcription command invoked");
-
-    let export = state
-        .service
-        .stop(Some(&app))
-        .map_err(|e| e.to_user_message())?;
-
-    let duration_sec = telemetry.take_meeting_duration_sec();
-    telemetry.track(
-        "meeting_ended",
-        Some(json!({
-            "source": export.source,
-            "word_count": export.word_count,
-            "duration_sec": duration_sec,
-        })),
-    );
-    telemetry.spawn_flush();
-
+    let export = finish_transcription_session(&app, &state.service, &telemetry, "manual", None)?;
     tracing::info!("stop_transcription command completed");
     Ok(export)
 }

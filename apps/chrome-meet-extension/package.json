@@ -2,7 +2,7 @@
   "name": "chrome-meet-extension",
   "private": true,
   "version": "0.1.0",
-  "description": "Google Meet extension speaker-tracking for Amie (remote speaking names). Not Zoom or Teams.",
+  "description": "Amie for meetings — multi-portal browser extension speaker tracking and call-end signalling (Google Meet, Cal.com/Daily, and more).",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -11,7 +11,8 @@
     "pack:prod": "node scripts/pack.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "fake-meet": "node scripts/serve-fake-meet.mjs"
+    "fake-meet": "node scripts/serve-fake-meet.mjs",
+    "fake-calls": "node scripts/serve-fake-meet.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.1.1",

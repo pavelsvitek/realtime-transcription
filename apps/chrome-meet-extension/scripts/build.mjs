@@ -1,8 +1,9 @@
-/** Google Meet extension speaker-tracking — bundle the unpacked DEV or Store extension. */
+/** Amie for meetings — bundle the unpacked DEV or Store extension. */
 import * as esbuild from "esbuild";
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildContentScripts } from "./portals-manifest.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outdir = join(root, "dist");
@@ -39,31 +40,14 @@ await esbuild.build({
 await copyFile(join(root, "src/popup.html"), join(outdir, "popup.html"));
 await cp(join(root, "src/icons"), join(outdir, "icons"), { recursive: true });
 
-const matches = ["https://meet.google.com/*"];
-if (!store) {
-  // Omitted port matches every port. The explicit :47921 entries are the fake Meet page.
-  matches.push(
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "http://localhost:47921/*",
-    "http://127.0.0.1:47921/*",
-  );
-}
-
 const manifest = {
   manifest_version: 3,
-  name: "Amie for Google Meet",
+  name: "Amie for meetings",
   version,
-  description: "Speaks remote Google Meet speaker names to Amie (speaker tracking).",
+  description:
+    "Streams remote speaker names, mic mute state, and call end from browser meetings (Google Meet, Cal.com, Daily) to Amie.",
   background: { service_worker: "sw.js", type: "module" },
-  content_scripts: [
-    {
-      matches,
-      js: ["content.js"],
-      run_at: "document_idle",
-      all_frames: false,
-    },
-  ],
+  content_scripts: buildContentScripts({ store }),
   host_permissions: ["http://127.0.0.1/*"],
   permissions: ["storage"],
   icons: { 16: "icons/icon-16.png", 32: "icons/icon-32.png", 48: "icons/icon-48.png", 128: "icons/icon-128.png" },
@@ -74,4 +58,4 @@ const manifest = {
 };
 
 await writeFile(join(outdir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`Amie for Google Meet → ${outdir}${store ? " (store matches)" : " (DEV, includes localhost)"}`);
+console.log(`Amie for meetings → ${outdir}${store ? " (store matches)" : " (DEV, includes localhost)"}`);

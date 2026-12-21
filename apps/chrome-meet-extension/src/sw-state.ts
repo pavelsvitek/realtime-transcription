@@ -1,23 +1,33 @@
-/** Google Meet extension speaker-tracking — in-call Meet tabs multiplexed toward `meet_bridge`. */
+/** Amie for meetings — in-call browser tabs/frames multiplexed toward `meet_bridge`. */
 
-import type { ContentEvent, Participant } from "./protocol";
+import type { ContentEvent, Participant, PortalId } from "./protocol";
 
 export type TabModel = {
   tabKey: string;
   joined: boolean;
+  portal: PortalId | null;
   meetingCode: string | null;
   participants: Participant[];
   speaking: string[];
   seq: number;
   observedAt: number;
-  /** `null` until the content script finds the mic button. */
+  /** `null` until the content script finds the mic control. */
   micMuted: boolean | null;
 };
+
+export function frameStorageKey(tabId: number, frameId: number): string {
+  return `${tabId}:${frameId}`;
+}
+
+export function wireTabKey(instanceId: string, tabId: number, frameId: number): string {
+  return frameId === 0 ? `${instanceId}:${tabId}` : `${instanceId}:${tabId}:${frameId}`;
+}
 
 export function emptyTab(tabKey: string): TabModel {
   return {
     tabKey,
     joined: false,
+    portal: null,
     meetingCode: null,
     participants: [],
     speaking: [],
@@ -36,6 +46,7 @@ export function applyContentEvent(tab: TabModel, event: ContentEvent): TabModel 
       return {
         ...tab,
         joined: true,
+        portal: event.portal ?? tab.portal,
         meetingCode: event.meeting_code,
         observedAt: event.observed_at,
       };
@@ -96,6 +107,14 @@ export function selfSpeakingNames(tabs: Iterable<TabModel>): string[] {
     }
   }
   return [...names].sort();
+}
+
+export function activePortals(tabs: Iterable<TabModel>): PortalId[] {
+  const portals = new Set<PortalId>();
+  for (const tab of tabs) {
+    if (tab.joined && tab.portal) portals.add(tab.portal);
+  }
+  return [...portals].sort();
 }
 
 export function hasInCallTab(tabs: Iterable<TabModel>): boolean {

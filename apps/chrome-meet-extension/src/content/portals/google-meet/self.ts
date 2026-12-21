@@ -1,4 +1,4 @@
-/** Google Meet extension speaker-tracking — which Google Meet participant is the local user. */
+/** Google Meet portal — which Google Meet participant is the local user. */
 
 export function coincidingFraction(anchor: number[], other: number[], toleranceMs: number): number {
   if (anchor.length === 0) return 0;

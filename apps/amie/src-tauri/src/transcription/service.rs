@@ -99,7 +99,7 @@ impl TranscriptionService {
         self
     }
 
-    fn skips_automatic_summary(&self, id: &str) -> bool {
+    pub(crate) fn skips_automatic_summary(&self, id: &str) -> bool {
         let Some(store) = &self.meetings else {
             return false;
         };

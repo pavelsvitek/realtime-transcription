@@ -1,12 +1,12 @@
 /** Google Meet extension speaker-tracking — roster and self from a Meet tile snapshot. */
 import { describe, expect, it } from "vitest";
-import { detectCall, meetingCodeFromPath } from "../src/content/call";
-import { createDetector } from "../src/content/detector";
-import { readRoster } from "../src/content/roster";
-import { DEFAULT_SELECTORS } from "../src/content/selectors";
+import { detectCall, meetingCodeFromPath } from "../src/content/portals/google-meet/call";
+import { createDetector } from "../src/content/portals/google-meet/detector";
+import { readRoster } from "../src/content/portals/google-meet/roster";
+import { DEFAULT_SELECTORS } from "../src/content/portals/google-meet/selectors";
 import { applyContentEvent, createPendingQueue, emptyTab, remoteSpeakingNames, selfSpeakingNames } from "../src/sw-state";
-import { looksLikeYou, selfIdFromCorrelation, stripYou } from "../src/content/self";
-import { isDiscoveryCandidate } from "../src/content/discovery";
+import { looksLikeYou, selfIdFromCorrelation, stripYou } from "../src/content/portals/google-meet/self";
+import { isDiscoveryCandidate } from "../src/content/portals/google-meet/discovery";
 import { anonymizeTrace } from "../src/content/trace";
 
 const html = `

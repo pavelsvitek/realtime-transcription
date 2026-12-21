@@ -32,12 +32,19 @@ import {
   formatTranscriptionError,
 } from "../lib/onboarding";
 import type { FollowUpSeed } from "../lib/meetings";
+import { listen } from "@tauri-apps/api/event";
 import {
   finishedMeetingTitle,
   followUpContextFromSeed,
   meetingSkipsAutoSummary,
 } from "../lib/meetings";
-import type { AsrBackend, AudioSource } from "../lib/transcript-types";
+import { EVENT_TRANSCRIPTION_AUTO_STOPPED } from "../lib/tauri-events";
+import {
+  formatPortalLabel,
+  type AsrBackend,
+  type AudioSource,
+  type AutoStoppedPayload,
+} from "../lib/transcript-types";
 import {
   getLiveMeeting,
   getMeeting,
@@ -86,6 +93,8 @@ export function TranscribePage({
     isActive,
     isLoading,
     isStopping,
+    callEnding,
+    cancelAutoStop,
     notices,
     dismissNotice,
     model,
@@ -174,6 +183,64 @@ export function TranscribePage({
     };
   }
 
+  const finalizeStoppedMeeting = async (
+    meetingId: string | null,
+    skipAutoSummaryHint?: boolean,
+  ) => {
+    let skipAutoSummary = skipAutoSummaryHint ?? false;
+    if (meetingId) {
+      try {
+        const record = await getMeeting(meetingId);
+        const startedAt = record?.meeting.startedAt;
+        const finishedAt = record?.meeting.finishedAt;
+        if (startedAt != null && finishedAt != null) {
+          skipAutoSummary = meetingSkipsAutoSummary(startedAt, finishedAt);
+          await patchMeeting(meetingId, {
+            title: finishedMeetingTitle(startedAt, finishedAt),
+          });
+        }
+      } catch (e) {
+        console.warn("Failed to name finished meeting", e);
+      }
+    }
+
+    clear();
+    setTab("transcript");
+    setFollowUpContext(null);
+    await queryClient.invalidateQueries({ queryKey: meetingKeys.all });
+    onLiveSessionChange?.({ listening: false, loading: false });
+    onMeetingFinished?.({ meetingId, skipAutoSummary });
+  };
+
+  const finalizeStoppedMeetingRef = useRef(finalizeStoppedMeeting);
+  finalizeStoppedMeetingRef.current = finalizeStoppedMeeting;
+
+  // Flush unsaved context notes as soon as the browser call ends so nothing is lost if auto-stop fires.
+  useEffect(() => {
+    if (!callEnding?.active) return;
+    void contextEditorRef.current?.flush();
+  }, [callEnding?.active]);
+
+  // Complete UI state cleanup and navigation when the Rust backend auto-stops after a call ends.
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    void listen<AutoStoppedPayload>(EVENT_TRANSCRIPTION_AUTO_STOPPED, (event) => {
+      if (cancelled) return;
+      void finalizeStoppedMeetingRef.current(
+        event.payload.meetingId ?? null,
+        event.payload.skipAutoSummary,
+      );
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
   const handleStop = async () => {
     if (!isActive && !stopping) return;
     if (isFinishing) return;
@@ -187,29 +254,7 @@ export function TranscribePage({
         return;
       }
 
-      let skipAutoSummary = false;
-      if (meetingId) {
-        try {
-          const record = await getMeeting(meetingId);
-          const startedAt = record?.meeting.startedAt;
-          const finishedAt = record?.meeting.finishedAt;
-          if (startedAt != null && finishedAt != null) {
-            skipAutoSummary = meetingSkipsAutoSummary(startedAt, finishedAt);
-            await patchMeeting(meetingId, {
-              title: finishedMeetingTitle(startedAt, finishedAt),
-            });
-          }
-        } catch (e) {
-          console.warn("Failed to name finished meeting", e);
-        }
-      }
-
-      clear();
-      setTab("transcript");
-      setFollowUpContext(null);
-      await queryClient.invalidateQueries({ queryKey: meetingKeys.all });
-      onLiveSessionChange?.({ listening: false, loading: false });
-      onMeetingFinished?.({ meetingId, skipAutoSummary });
+      await finalizeStoppedMeeting(meetingId);
     } finally {
       setIsFinishing(false);
     }
@@ -347,6 +392,21 @@ export function TranscribePage({
           )}
         </div>
       </header>
+
+      {callEnding?.active && isActive && !stopping && (
+        <div
+          role="status"
+          className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-muted px-3 py-2 text-[12.5px] text-text-primary"
+        >
+          <span>
+            {formatPortalLabel(callEnding.portal)} call ended — stopping recording
+            {callEnding.stopInMs ? ` in ${Math.max(1, Math.round(callEnding.stopInMs / 1000))}s…` : "…"}
+          </span>
+          <Button variant="outline" onClick={() => void cancelAutoStop()}>
+            Keep recording
+          </Button>
+        </div>
+      )}
 
       {notices.map((notice) => (
         <ErrorBanner

@@ -12,6 +12,7 @@ pub const STALE_AFTER_MS: u64 = 2_500;
 
 #[derive(Debug, Clone)]
 struct Tab {
+    portal: Option<String>,
     meeting_code: Option<String>,
     joined: bool,
     participants: Vec<Participant>,
@@ -29,6 +30,7 @@ struct Tab {
 impl Tab {
     fn new() -> Self {
         Self {
+            portal: None,
             meeting_code: None,
             joined: false,
             participants: Vec::new(),
@@ -63,6 +65,7 @@ pub struct ExtensionSnapshot {
     pub connected: bool,
     pub browsers: Vec<String>,
     pub in_call_tabs: u32,
+    pub portals: Vec<String>,
     pub extension_version: Option<String>,
     pub health: String,
     /// Remote display names currently speaking (self excluded).
@@ -109,6 +112,8 @@ impl Registry {
                 tab,
                 state,
                 meeting_code,
+                portal,
+                reason: _,
                 observed_at,
             } => {
                 if !tab_key_ok(&tab) {
@@ -118,6 +123,9 @@ impl Registry {
                     CallState::Joined => {
                         let entry = connection.tabs.entry(tab).or_insert_with(Tab::new);
                         entry.joined = true;
+                        if let Some(portal) = portal.map(|p| sanitize_token(&p, 32)).filter(|p| !p.is_empty()) {
+                            entry.portal = Some(portal);
+                        }
                         entry.meeting_code = meeting_code.filter(|code| code.len() <= 64);
                         entry.last_observed_at = observed_at;
                         true
@@ -204,7 +212,39 @@ impl Registry {
         })
     }
 
-    /// Remote display names for the selected Google Meet, with every tab's
+    pub fn joined_tab_count(&self) -> usize {
+        self.connections
+            .values()
+            .flat_map(|connection| connection.tabs.values())
+            .filter(|tab| tab.joined)
+            .count()
+    }
+
+    pub fn tab_portal(&self, conn_id: u64, tab: &str) -> Option<String> {
+        self.connections
+            .get(&conn_id)
+            .and_then(|connection| connection.tabs.get(tab))
+            .and_then(|entry| entry.portal.clone())
+    }
+
+    pub fn connection_portal(&self, conn_id: u64) -> Option<String> {
+        self.connections.get(&conn_id).and_then(|connection| {
+            connection
+                .tabs
+                .values()
+                .find_map(|tab| tab.portal.clone())
+        })
+    }
+
+    pub fn any_active_portal(&self) -> Option<String> {
+        self.connections
+            .values()
+            .flat_map(|connection| connection.tabs.values())
+            .filter(|tab| tab.joined)
+            .find_map(|tab| tab.portal.clone())
+    }
+
+    /// Remote display names for the selected call, with every tab's
     /// self name removed (including the same person joined on two browsers).
     pub fn selected_remote_names(&mut self, now_ms: u64) -> (BTreeSet<String>, f64) {
         let grouped = self.grouped_fresh_tabs(now_ms);
@@ -238,6 +278,7 @@ impl Registry {
     pub fn snapshot(&self, now_ms: u64) -> ExtensionSnapshot {
         let mut browsers = BTreeSet::new();
         let mut versions = BTreeSet::new();
+        let mut portals = BTreeSet::new();
         let mut in_call_tabs = 0u32;
         let mut degraded = false;
         for connection in self.connections.values() {
@@ -250,6 +291,11 @@ impl Registry {
             for tab in connection.tabs.values() {
                 if tab.joined {
                     in_call_tabs = in_call_tabs.saturating_add(1);
+                    portals.insert(
+                        tab.portal
+                            .clone()
+                            .unwrap_or_else(|| "google_meet".into()),
+                    );
                 }
                 if tab.health_status == "degraded" {
                     degraded = true;
@@ -262,6 +308,7 @@ impl Registry {
             connected,
             browsers: browsers.into_iter().collect(),
             in_call_tabs,
+            portals: portals.into_iter().collect(),
             extension_version: if versions.is_empty() {
                 None
             } else {
@@ -321,10 +368,12 @@ impl Registry {
                 if !tab_is_fresh(tab, now_ms) {
                     continue;
                 }
+                let portal = tab.portal.as_deref().unwrap_or("google_meet");
                 let group = tab
                     .meeting_code
                     .clone()
                     .filter(|code| !code.is_empty())
+                    .map(|code| format!("{portal}:{code}"))
                     .unwrap_or_else(|| format!("tab:{key}"));
                 grouped.entry(group).or_default().push(tab.clone());
             }
@@ -483,12 +532,25 @@ mod tests {
     }
 
     fn join(registry: &mut Registry, conn: u64, tab: &str, code: &str, now: u64) {
+        join_portal(registry, conn, tab, code, None, now);
+    }
+
+    fn join_portal(
+        registry: &mut Registry,
+        conn: u64,
+        tab: &str,
+        code: &str,
+        portal: Option<&str>,
+        now: u64,
+    ) {
         registry.apply(
             conn,
             ClientMessage::Call {
                 tab: tab.into(),
                 state: CallState::Joined,
                 meeting_code: Some(code.into()),
+                portal: portal.map(str::to_string),
+                reason: None,
                 observed_at: now as f64,
             },
             now,
@@ -841,6 +903,8 @@ mod tests {
                 tab: "t1".into(),
                 state: CallState::Left,
                 meeting_code: None,
+                portal: None,
+                reason: None,
                 observed_at: 1_200.0,
             },
             1_200,
@@ -890,5 +954,41 @@ mod tests {
             1_000,
         );
         assert!(registry.self_muted(1_100));
+    }
+
+    #[test]
+    fn different_portals_with_same_code_do_not_merge_and_report_in_snapshot() {
+        let mut registry = Registry::default();
+        let conn = hello_browser(&mut registry, "brave");
+        join_portal(&mut registry, conn, "t1", "shared-room", Some("google_meet"), 1_000);
+        roster(
+            &mut registry,
+            conn,
+            "t1",
+            vec![participant("ada", "Ada Lovelace", false)],
+            1_000,
+        );
+        beat(&mut registry, conn, "t1", 1, &["ada"], 1_000);
+
+        join_portal(&mut registry, conn, "t2:4", "shared-room", Some("cal_com"), 2_000);
+        roster(
+            &mut registry,
+            conn,
+            "t2:4",
+            vec![participant("faiz", "Faiz Sayyad", false)],
+            2_000,
+        );
+        beat(&mut registry, conn, "t2:4", 1, &["faiz"], 2_000);
+
+        let snap = registry.snapshot(2_100);
+        assert_eq!(snap.in_call_tabs, 2);
+        assert_eq!(
+            snap.portals,
+            vec!["cal_com".to_string(), "google_meet".to_string()]
+        );
+
+        // Most recently speaking portal (cal_com at 2_000) wins without merging Meet's speaker.
+        let (names, _) = registry.selected_remote_names(2_100);
+        assert_eq!(names, BTreeSet::from(["Faiz Sayyad".to_string()]));
     }
 }
